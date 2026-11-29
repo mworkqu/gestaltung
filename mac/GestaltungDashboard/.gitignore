@@ -1,0 +1,14 @@
+# Swift Package Manager / Xcode build output. 233 MB here, all of it
+# reproducible with make-app.sh.
+.build/
+build/
+*.app
+
+# macOS
+.DS_Store
+
+# The dashboard reads NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY
+# at launch from gestaltung-live/.env.local, which lives outside this folder
+# and must never be copied into it.
+.env
+.env.*
