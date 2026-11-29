@@ -111,6 +111,8 @@ export const MESSAGE_SCOPES = {
   // Contact also carries the "Book a meeting with our engineer" booking card.
   contact: ["Contact", "Phone", "Turnstile", "Meetings"],
   designQuote: ["DesignQuote", "Phone", "Turnstile"],
+  // /order: the "Order a project" form (components/project-request-form.tsx).
+  projectRequest: ["ProjectRequest", "Phone", "Turnstile"],
   // /pricing#credits: only the signed-in balance (CreditsOverview) is a client component.
   pricing: [
     "Credits.overviewSignIn",

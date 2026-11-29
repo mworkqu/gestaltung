@@ -10,6 +10,7 @@ import { asLocale, type Locale } from "@/lib/locale";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { UUID_RE } from "@/lib/uuid";
 
+import { projectFiles, type ProjectFile } from "./project-files";
 import { CONTACT_KINDS, sourceFor, type ContactKind, type LeadSourceDef } from "./sources";
 
 export const MAX_ITEMS = 60;
@@ -25,6 +26,8 @@ export type ParsedLead = {
   isQuote: boolean;
   isStudio: boolean;
   isPrint: boolean;
+  /** project_request: the idea is `message`, the attachments are `attachments`. */
+  isProject: boolean;
   name: string;
   phone: string;
   email: string | null;
@@ -43,6 +46,8 @@ export type ParsedLead = {
   totalGrams: number;
   /** The raw `files` value; only createLead checks it against the caller's own folder. */
   files: unknown;
+  /** project_request only: the attachments whose path and size passed the checks (at most five). */
+  attachments: ProjectFile[];
 };
 
 export type LeadParseError = { code: "bad_request" | "missing_fields" | "invalid_phone"; status: 400 | 422 };
@@ -108,6 +113,7 @@ export function parseLead(raw: unknown): LeadParseResult {
   const isStudio = source === "studio_quote";
   const isPrint = source === "print_request";
   const isQuote = source === "bom_quote";
+  const isProject = source === "project_request";
   const withItems = isQuote || isStudio || isPrint;
 
   const name = fields.name || (isStudio || isPrint ? "Design Studio visitor" : "");
@@ -118,7 +124,8 @@ export function parseLead(raw: unknown): LeadParseResult {
       ? CONTACT_KINDS[body.kind]
       : null;
 
-  if (!name || !fields.phone || (withItems && !items.length)) {
+  // A project request without the idea is an empty lead: the description is required.
+  if (!name || !fields.phone || (withItems && !items.length) || (isProject && !fields.message)) {
     return { ok: false, code: "missing_fields", status: 422 };
   }
   // W2: the same rule every form checks before sending (lib/phone.ts) — a
@@ -139,6 +146,7 @@ export function parseLead(raw: unknown): LeadParseResult {
       isQuote,
       isStudio,
       isPrint,
+      isProject,
       name,
       phone: fields.phone,
       email: fields.email,
@@ -151,6 +159,7 @@ export function parseLead(raw: unknown): LeadParseResult {
       note: fields.note,
       totalGrams: fields.totalGrams,
       files: body.files,
+      attachments: isProject ? projectFiles(body.files) : [],
     },
   };
 }

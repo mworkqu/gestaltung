@@ -18,7 +18,7 @@
 import { CONSENT_COOKIE, CONSENT_STORAGE_KEY, readCookie, resolveConsent } from "@/lib/analytics/consent";
 
 export type AnalyticsEvents = {
-  path_chosen: { path: "shop" | "make" | "plan" };
+  path_chosen: { path: "shop" | "make" | "plan" | "order" };
   project_created: { method: "chat" | "form" | "drawing" | "quote" };
   bom_generated: { lines: number };
   circuit_generated: { cost: "credit" | "blocked" };
@@ -26,7 +26,7 @@ export type AnalyticsEvents = {
   add_to_cart: { sku: string; qty: number };
   checkout_started: { items: number; total_qar: number };
   order_placed: { order_id: string; total_qar: number; method: string };
-  phone_captured: { where: "bom" | "save-link" | "quote" };
+  phone_captured: { where: "bom" | "save-link" | "quote" | "order" };
   pricing_viewed: { plan?: string };
   // P3-06 kit attach rate: a whole BOM added as one project kit, and an
   // upsell product added from the BOM ("Also useful") or a product page

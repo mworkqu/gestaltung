@@ -88,10 +88,21 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           <div className="min-w-0 space-y-4 sm:space-y-7">
             <h1 className={cn(V2_TITLE, "max-w-4xl")}>{t("heroH1")}</h1>
             <p className="max-w-2xl text-base leading-relaxed text-body sm:text-xl">{t("heroSub")}</p>
-            <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-8">
+            <div className="flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-3">
               <TrackClick event="path_chosen" params={{ path: "plan" }}>
                 <Button asChild size="lg" className="w-full rounded-full sm:h-14 sm:w-auto sm:px-9 sm:text-base">
                   <Link href="/projects/new">{t("heroPrimary")}</Link>
+                </Button>
+              </TrackClick>
+              {/* The form for anyone with an idea: also the link we send on WhatsApp (/order). */}
+              <TrackClick event="path_chosen" params={{ path: "order" }}>
+                <Button
+                  asChild
+                  size="lg"
+                  variant="outline"
+                  className="w-full rounded-full sm:h-14 sm:w-auto sm:px-9 sm:text-base"
+                >
+                  <Link href="/order">{t("heroOrder")}</Link>
                 </Button>
               </TrackClick>
               <TrackClick event="path_chosen" params={{ path: "shop" }}>

@@ -10,7 +10,11 @@ import { parseLeadMessage } from "@/lib/admin/lead-parse";
 import { renderLeadEmail } from "@/lib/email/lead-email";
 import type { QuoteCalc } from "@/lib/studio/request-summary";
 
+import { QUOTE_BUCKET } from "@/lib/design/constants";
+import { formatFileSize } from "@/lib/format-bytes";
+
 import { printFiles, type ParsedLead } from "./parse";
+import { PROJECT_MAX_FILE_BYTES, projectFileRef, type ProjectFile } from "./project-files";
 
 type PgError = { code?: string; message?: string; details?: string; hint?: string } | null;
 
@@ -150,12 +154,72 @@ async function composePrint(deps: LeadDeps, lead: ParsedLead): Promise<{ message
   return { message, fileCount: files.length };
 }
 
+/**
+ * project_request: the size the browser posted is only a claim, so each
+ * attachment is looked up in storage (service role; the bucket is private). A
+ * file that is not there is dropped, one over the limit is dropped and removed.
+ * When the lookup itself cannot run, the file is kept: the lead matters more.
+ */
+async function storedAttachments(deps: LeadDeps, files: ProjectFile[]): Promise<ProjectFile[]> {
+  if (!files.length) return files;
+  let svc: DbClient | null = null;
+  try {
+    svc = deps.serviceClient();
+  } catch {
+    svc = null;
+  }
+  if (!svc) return files;
+  const kept: ProjectFile[] = [];
+  for (const f of files) {
+    const [folder, object] = f.path.split("/");
+    try {
+      const { data, error } = await svc.storage.from(QUOTE_BUCKET).list(folder, { limit: 10 });
+      if (error || !data) {
+        kept.push(f);
+        continue;
+      }
+      const hit = data.find((o) => o.name === object);
+      if (!hit) continue;
+      const size = Number((hit.metadata as { size?: unknown } | null)?.size);
+      if (Number.isFinite(size) && size > PROJECT_MAX_FILE_BYTES) {
+        await svc.storage.from(QUOTE_BUCKET).remove([f.path]);
+        continue;
+      }
+      kept.push(Number.isFinite(size) && size > 0 ? { ...f, size } : f);
+    } catch (err) {
+      console.error("store-lead: attachment lookup failed", err);
+      kept.push(f);
+    }
+  }
+  return kept;
+}
+
+/**
+ * project_request: "Project request: N files attached", the storage paths (the
+ * admin Leads page mints the download links from them) and the idea as typed.
+ */
+async function composeProject(deps: LeadDeps, lead: ParsedLead): Promise<{ message: string; files: ProjectFile[] }> {
+  const files = await storedAttachments(deps, lead.attachments);
+  const n = files.length;
+  const message = join([
+    [
+      `Project request: ${n ? `${n} file${n === 1 ? "" : "s"} attached` : "no files attached"}`,
+      n ? `Files:\n${files.map((f) => `- ${projectFileRef(f)}`).join("\n")}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    `Notes:\n${lead.message}`,
+  ]).slice(0, 8000);
+  return { message, files };
+}
+
 /** Save the lead to `inquiries` and email the owner. Resolves to which of the two landed. */
 export async function createLead(deps: LeadDeps, lead: ParsedLead): Promise<LeadResult> {
   let message = lead.message;
   let quoteCalc: QuoteCalc | null = null;
   let quoteProjectId: string | null = null;
   let fileCount = 0;
+  let attachments: ProjectFile[] = [];
 
   if (lead.isQuote) {
     message = await composeQuote(deps, lead);
@@ -167,6 +231,11 @@ export async function createLead(deps: LeadDeps, lead: ParsedLead): Promise<Lead
   if (lead.isPrint) {
     const c = await composePrint(deps, lead);
     ({ message, fileCount } = c);
+  }
+  if (lead.isProject) {
+    const c = await composeProject(deps, lead);
+    message = c.message;
+    attachments = c.files;
   }
 
   const { name, phone, email, locale, contactKind, src, items } = lead;
@@ -221,6 +290,11 @@ export async function createLead(deps: LeadDeps, lead: ParsedLead): Promise<Lead
           lead.isPrint && fileCount
             ? `${fileCount} STL file${fileCount === 1 ? "" : "s"} attached — download them from Messages & requests in the dashboard.`
             : null,
+          attachments.length
+            ? `Attached files — download them from Messages & requests in the dashboard:\n${attachments
+                .map((f) => `- ${f.name}${formatFileSize(f.size) ? ` (${formatFileSize(f.size)})` : ""}`)
+                .join("\n")}`
+            : null,
         ]
           .filter(Boolean)
           .join("\n\n"),
@@ -230,7 +304,7 @@ export async function createLead(deps: LeadDeps, lead: ParsedLead): Promise<Lead
     emailed = await deps.sendEmail({
       to: [deps.ownerEmail],
       replyTo: email || deps.ownerEmail,
-      subject: src.subject(name, { count: items.length }) + (contactKind?.subject ?? ""),
+      subject: src.subject(name, { count: lead.isProject ? attachments.length : items.length }) + (contactKind?.subject ?? ""),
       html: mail.html,
       text: mail.text,
     });

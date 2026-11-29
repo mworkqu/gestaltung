@@ -11,7 +11,7 @@ export function leadKind(message: string | null | undefined): LeadKind {
   if (m.startsWith("plugin project:")) return "plugin";
   // A paid engineer meeting (lib/meetings): first line "Meeting booked: <time>".
   if (m.startsWith("meeting booked:")) return "meeting";
-  if (m.startsWith("custom manufacturing quote request") || m.startsWith("cad file attached") || m.startsWith("design studio:") || m.startsWith("print request:"))
+  if (m.startsWith("custom manufacturing quote request") || m.startsWith("cad file attached") || m.startsWith("design studio:") || m.startsWith("print request:") || m.startsWith("project request:"))
     return "quote";
   if (m.startsWith("drawing request") || m.startsWith("help me draw it")) return "drawing";
   if (m.startsWith("quote request for") || m.startsWith("bill of materials")) return "bom";

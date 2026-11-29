@@ -1,5 +1,6 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
+import { Link } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { projectStatus } from "@/lib/admin/project-export";
@@ -192,10 +193,10 @@ export default async function AdminProjectsPage({
             {rows.map((p) => (
               <tr key={p.id} className="align-top">
                 <td className="px-3 py-2.5">
-                  <span className="block font-semibold text-heading">
-                    {p.name}
+                  <Link href={`/dashboard/projects/${p.id}`} className="block font-semibold text-cobalt hover:underline">
+                    {p.name || p.id.slice(0, 8)}
                     {p.is_test && <TestBadge />}
-                  </span>
+                  </Link>
                   <span className="font-mono text-[10px] text-faint">{p.id}</span>
                 </td>
                 <td className="px-3 py-2.5 text-[12.5px] text-heading">

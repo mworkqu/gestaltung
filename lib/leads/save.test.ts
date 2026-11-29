@@ -243,3 +243,67 @@ describe("createLead - print_request", () => {
     expect(t.emails[0].text).not.toContain("STL file");
   });
 });
+
+describe("project_request", () => {
+  const A = "aaaaaaaa-1111-4111-8111-111111111111";
+  const B = "bbbbbbbb-1111-4111-8111-111111111111";
+  const body = {
+    source: "project_request",
+    name: "Sara",
+    phone: PHONE,
+    message: "A smart plant pot.",
+    files: [
+      { path: `${A}/sketch.pdf`, name: "sketch.pdf", size: 2048 },
+      { path: `${B}/huge.zip`, name: "huge.zip", size: 1000 },
+    ],
+  };
+
+  it("stores the paths and the idea, and names the files in the owner email", async () => {
+    const { deps, inserts, emails } = setup({ svc: null });
+    const parsed = parseLead(body);
+    if (!parsed.ok) throw new Error("parse failed");
+    const result = await createLead(deps, parsed.lead);
+    expect(result).toEqual({ saved: true, emailed: true });
+    expect(inserts[0].row.message).toBe(
+      `Project request: 2 files attached\nFiles:\n- quote-uploads/${A}/sketch.pdf\n- quote-uploads/${B}/huge.zip\n\nNotes:\nA smart plant pot.`,
+    );
+    expect(emails[0].subject).toBe("New project request — Sara · 2 files");
+    expect(emails[0].text).toContain("sketch.pdf (2 KB)");
+    expect(emails[0].text).toContain("A smart plant pot.");
+  });
+
+  it("drops a file that storage says is over 5 MB or missing, and removes the oversize one", async () => {
+    const removed: string[][] = [];
+    const { deps, inserts, emails } = setup();
+    const storage = {
+      from: () => ({
+        list: async (folder: string) => ({
+          data: folder === A ? [{ name: "sketch.pdf", metadata: { size: 4096 } }] : [{ name: "huge.zip", metadata: { size: 6 * 1024 * 1024 } }],
+          error: null,
+        }),
+        remove: async (paths: string[]) => {
+          removed.push(paths);
+          return { error: null };
+        },
+      }),
+    };
+    const parsed = parseLead({ ...body, files: [...body.files, { path: `${A}/ghost.pdf`, name: "ghost.pdf", size: 10 }] });
+    if (!parsed.ok) throw new Error("parse failed");
+    await createLead({ ...deps, serviceClient: () => ({ storage }) as never }, parsed.lead);
+    expect(inserts[0].row.message).toBe(
+      `Project request: 1 file attached\nFiles:\n- quote-uploads/${A}/sketch.pdf\n\nNotes:\nA smart plant pot.`,
+    );
+    expect(removed).toEqual([[`${B}/huge.zip`]]);
+    expect(emails[0].subject).toBe("New project request — Sara · 1 file");
+    expect(emails[0].text).toContain("sketch.pdf (4 KB)");
+  });
+
+  it("sends a request with no files", async () => {
+    const { deps, inserts, emails } = setup();
+    const parsed = parseLead({ ...body, files: [] });
+    if (!parsed.ok) throw new Error("parse failed");
+    await createLead(deps, parsed.lead);
+    expect(inserts[0].row.message).toBe("Project request: no files attached\n\nNotes:\nA smart plant pot.");
+    expect(emails[0].subject).toBe("New project request — Sara");
+  });
+});

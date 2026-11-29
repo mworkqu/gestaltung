@@ -45,6 +45,13 @@ export const SOURCES: Record<string, LeadSourceDef> = {
     subject: (n, { count }) => `Print request — ${n} · ${count} part${count === 1 ? "" : "s"}`,
     fallbackMessage: "Design Studio — print request.",
   },
+  // "Order a project" (/order): the visitor's idea in their own words plus up to
+  // five attachments in the private quote-uploads bucket (lib/leads/project-files.ts).
+  project_request: {
+    label: "Project request",
+    subject: (n, { count }) => `New project request — ${n}${count ? ` · ${count} file${count === 1 ? "" : "s"}` : ""}`,
+    fallbackMessage: "Project request.",
+  },
   // A project sent from the client's own AI chat through the MCP server
   // (lib/plugin/server). The server writes this lead itself; the subject names
   // the chat app, see pluginProjectSubject.

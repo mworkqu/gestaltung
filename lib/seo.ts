@@ -194,6 +194,7 @@ export const SITEMAP_STATIC_PATHS = [
   "/partners/schools",
   "/partners/accelerators",
   "/projects/new",
+  "/order",
   "/delivery-returns",
   "/warranty",
   "/terms",
