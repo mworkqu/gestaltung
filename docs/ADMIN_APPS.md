@@ -1,0 +1,66 @@
+# The admin apps
+
+Two apps the owner uses to watch and run the business. They live in this
+repository so they are versioned and backed up with the site, but they are a
+**separate entity from the website**: nothing here is imported by the site,
+nothing here is built by `npm run build`, and deleting both folders would not
+change a single page.
+
+| Folder | What it is | Runs on |
+|---|---|---|
+| `mobile/GestaltungPhone/` | SwiftUI app | iPhone **and iPad** — one universal build |
+| `mac/GestaltungDashboard/` | SwiftUI app, a Swift package | this Mac |
+
+Two codebases, three devices. A change to the phone app reaches iPad as well;
+the Mac app is the only one that has to be changed separately.
+
+## Why they are kept apart
+
+Both apps act as a **super admin**. They can see every customer's idea, every
+order and every supplier price. That is the point — they are the owner's own
+dashboard — but it means the rules about them differ from the rules about the
+website:
+
+- **The phone app ships no secret.** It carries only the publishable key. The
+  owner signs in with their own account and the site checks
+  `profiles.role = 'super_admin'` on every call, so a copy of the app pulled
+  out of TestFlight gives an attacker nothing.
+- **The Mac app reads the service-role key** from the live site's
+  `.env.local` at launch — never compiled in, never written to its
+  preferences — and only ever reads with it.
+- **Writing goes through the site, never straight to the table.** Both apps
+  change own stock by calling `POST /api/mobile/stock`, which runs
+  `lib/admin/shelf-apply.ts` — the same code the website's own stock page
+  uses.
+
+That last rule is not a style preference. Writing `own_stock` directly saves a
+number but does not give the product its own-stock supplier offer, and without
+that offer the product is **not** sold from our shelf first, whatever the count
+says. The Mac app did exactly that once; see `docs/SOURCING_ORDER.md` for the
+order suppliers are chosen in.
+
+## What they talk to
+
+Four endpoints, all admin-only, all under `app/api/mobile/`:
+
+| Endpoint | |
+|---|---|
+| `GET /api/mobile/summary` | the ideas: what a customer wrote and answered, and whether it is going well |
+| `GET /api/mobile/business` | supply, inventory and demand; `?q=` searches the parts catalogue |
+| `GET /api/mobile/report` | the whole-website report, section by section |
+| `POST /api/mobile/stock` | the only write: units onto our own shelf |
+
+The apps decode by field name. If you rename or reshape what one of those
+returns, change the matching Swift model in the same commit, or the app will
+quietly show nothing for that field instead of failing.
+
+## Building
+
+```sh
+cd mac/GestaltungDashboard && ./make-app.sh --install    # the Mac app
+open mobile/GestaltungPhone/GestaltungPhone.xcodeproj    # iPhone / iPad
+```
+
+`mobile/GestaltungPhone/README.md` has the TestFlight steps. Build output
+(`.build`, `build/`, DerivedData, archives) is ignored in both folders — only
+source is committed.
