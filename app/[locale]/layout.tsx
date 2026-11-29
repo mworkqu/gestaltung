@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
-import { Outfit, JetBrains_Mono, IBM_Plex_Sans_Arabic } from "next/font/google";
+import localFont from "next/font/local";
 
 import { routing, type Locale } from "@/i18n/routing";
 import { siteDefaults } from "@/lib/seo";
@@ -32,29 +32,40 @@ import "../globals.css";
 // - IBM Plex Sans Arabic is a static family (one file per weight). Only 400 and
 //   700 are loaded; CSS maps 500 to 400 and 600/800 to 700, so medium text looks
 //   regular and semibold looks bold in Arabic. That drops two ~33 KB files.
+// The files are in app/fonts and loaded with next/font/local rather than
+// next/font/google: a Google fetch at build time made every build need the
+// network, and when it failed `next build` died with "An error occurred in
+// next/font" — which is what broke CI and would eventually have failed a
+// deploy. Same faces, same subsets, same weights, now in the repository.
+//
 // - Only Outfit (latin) is preloaded. Preloading is decided per layout, not per
 //   locale, so the Arabic face cannot be preloaded on /ar without also preloading
 //   it on /en; it loads as soon as the CSS is parsed instead (display: swap with
 //   a size-adjusted fallback, so the swap does not move the layout).
-const sans = Outfit({
-  subsets: ["latin"],
+const sans = localFont({
+  src: [{ path: "../fonts/outfit-variable.woff2", weight: "100 900", style: "normal" }],
   variable: "--font-sans",
   display: "swap",
+  adjustFontFallback: "Arial",
 });
 
-const mono = JetBrains_Mono({
-  subsets: ["latin"],
+const mono = localFont({
+  src: [{ path: "../fonts/jetbrains-mono-variable.woff2", weight: "100 800", style: "normal" }],
   variable: "--font-mono",
   display: "swap",
   preload: false,
+  adjustFontFallback: false,
 });
 
-const sansArabic = IBM_Plex_Sans_Arabic({
-  subsets: ["arabic"],
-  weight: ["400", "700"],
+const sansArabic = localFont({
+  src: [
+    { path: "../fonts/ibm-plex-sans-arabic-400.woff2", weight: "400", style: "normal" },
+    { path: "../fonts/ibm-plex-sans-arabic-700.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-sans-ar",
   display: "swap",
   preload: false,
+  adjustFontFallback: "Arial",
 });
 
 // Sitewide default title and description, in the visitor's language. Written

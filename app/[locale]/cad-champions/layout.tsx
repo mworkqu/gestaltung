@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
-import { IBM_Plex_Sans } from "next/font/google";
+import localFont from "next/font/local";
 
 import { CcDeniedToast } from "@/components/cad-champions/auth/denied-toast";
 import { CcContentOverridesProvider } from "@/components/cad-champions/content/content-overrides";
@@ -25,12 +25,18 @@ import { cn } from "@/lib/utils";
 // TrustBlock and Footer are hidden by their gates (lib/cad-champions/cc-routing.ts
 // isCcPath). Fonts: IBM Plex Sans for English text, loaded only here (the main
 // site's fonts are unchanged); Arabic uses the site's --font-sans-ar.
-const ccSans = IBM_Plex_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const ccSans = localFont({
+  // Local, not next/font/google: a build should not need the network. See the
+  // note in app/[locale]/layout.tsx.
+  src: [
+    { path: "../../fonts/ibm-plex-sans-400.woff2", weight: "400", style: "normal" },
+    { path: "../../fonts/ibm-plex-sans-500.woff2", weight: "500", style: "normal" },
+    { path: "../../fonts/ibm-plex-sans-600.woff2", weight: "600", style: "normal" },
+    { path: "../../fonts/ibm-plex-sans-700.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-cc-sans",
   display: "swap",
-  preload: false,
+  adjustFontFallback: "Arial",
 });
 
 const FONT_STACK = {
