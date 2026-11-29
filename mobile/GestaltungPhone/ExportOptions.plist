@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- TestFlight / App Store Connect upload, internal testers only. -->
+	<key>method</key>
+	<string>app-store-connect</string>
+
+	<key>teamID</key>
+	<string>MNA5UP859W</string>
+
+	<!-- Let Xcode fetch or create the distribution profile with the API key. -->
+	<key>signingStyle</key>
+	<string>automatic</string>
+
+	<!-- Upload the build, but do not submit it for App Store review. -->
+	<key>destination</key>
+	<string>upload</string>
+
+	<!-- Symbols so crash reports are readable in TestFlight. -->
+	<key>uploadSymbols</key>
+	<true/>
+
+	<!-- Keep the bitcode/thinning defaults: one universal build. -->
+	<key>stripSwiftSymbols</key>
+	<true/>
+
+	<!-- Do not let Xcode bump the build number behind our backs. -->
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
+</dict>
+</plist>
