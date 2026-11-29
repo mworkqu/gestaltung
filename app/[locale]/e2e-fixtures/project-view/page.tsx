@@ -128,6 +128,8 @@ export default async function ProjectViewFixturePage({
     },
     overview,
     pictures: new Map(),
+    attachments: [{ name: "sketch.pdf", kind: "file", url: null, at: "2026-11-20T08:00:00Z" }],
+    clientNotes: ["Front view of the box"],
     chatTurns: 4,
     events: [
       { type: "design_chosen", at: "2026-11-21T10:30:00Z" },

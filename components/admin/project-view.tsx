@@ -598,6 +598,53 @@ function MakeCard({ page, ctx }: CardProps) {
   );
 }
 
+function AttachmentsCard({ page, ctx }: CardProps) {
+  const { t, when } = ctx;
+  const empty = page.attachments.length === 0 && page.clientNotes.length === 0;
+  return (
+    <section
+      className={cn("neu flex min-w-0 flex-col gap-4 p-5 sm:p-6", empty && "opacity-55 grayscale")}
+      aria-label={t("attachments")}
+    >
+      <h2 className="text-base font-extrabold text-heading">
+        {t("attachments")}
+      </h2>
+      {empty && <p className="text-sm text-mutedtext">{t("noAttachments")}</p>}
+      {page.clientNotes.map((note, i) => (
+        <p key={i} className="whitespace-pre-wrap break-words text-sm text-heading" dir="auto">
+          {note}
+        </p>
+      ))}
+      {page.attachments.length > 0 && (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {page.attachments.map((a, i) => (
+            <li key={i} className="min-w-0 text-[12px]">
+              {a.url && a.kind === "image" && (
+                <a href={a.url} target="_blank" rel="noopener noreferrer">
+                  {/* A one-hour signed link from private storage: next/image cannot cache it. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={a.url} alt={a.name} className="aspect-square w-full rounded-lg object-cover" />
+                </a>
+              )}
+              <p className="mt-1 break-all font-semibold text-heading" dir="ltr">
+                {a.name}
+              </p>
+              <p className="text-mutedtext">{when(a.at)}</p>
+              {a.url ? (
+                <a href={a.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-cobalt hover:underline">
+                  {t("openFile")}
+                </a>
+              ) : (
+                <p className="text-destructive">{t("fileUnavailable")}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function ActivityCard({ page, ctx }: CardProps) {
   const { t, when } = ctx;
   return (
@@ -699,6 +746,7 @@ export async function ProjectView({
         </p>
       </div>
       <ClientCard page={page} ctx={ctx} />
+      <AttachmentsCard page={page} ctx={ctx} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <IdeaCard page={page} ctx={ctx} />
         <PartsCard page={page} ctx={ctx} />

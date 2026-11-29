@@ -6,7 +6,9 @@
 // Every statement here is a select: nothing in this module writes.
 
 import type { DbClient } from "@/lib/supabase/db";
+import { CAD_BUCKET } from "@/lib/design/constants";
 import type { Locale } from "@/lib/locale";
+import { PROJECT_IMAGE_BUCKET } from "@/lib/projects/constants";
 import { previewUrls } from "@/lib/studio/server/preview-url";
 
 import { buildProjectOverview, type OverviewCadRun, type OverviewInquiry, type OverviewProject, type ProjectOverview } from "./project-overview";
@@ -38,10 +40,59 @@ export type ProjectOverviewPage = {
   overview: ProjectOverview;
   /** previewPath → signed picture URL (one hour). */
   pictures: Map<string, string>;
+  /** What the client attached: pictures and sketches, then design files. `url` is a one-hour link (null when it could not be made). */
+  attachments: ProjectAttachment[];
+  /** Short notes the client typed beside their pictures. */
+  clientNotes: string[];
   chatTurns: number;
   events: { type: string; at: string }[];
   aiRuns: { feature: string; outcome: string; error: string | null; at: string }[];
 };
+
+export type ProjectAttachment = { name: string; kind: "image" | "file"; url: string | null; at: string | null };
+
+const IMAGE_EXT = /\.(png|jpe?g|webp|gif)$/i;
+
+async function signed(read: DbClient, bucket: string, paths: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!paths.length) return out;
+  try {
+    const { data } = await read.storage.from(bucket).createSignedUrls(paths, 3600);
+    for (const row of data ?? []) if (row.path && row.signedUrl) out.set(row.path, row.signedUrl);
+  } catch {
+    // No link: the card still lists the file by name.
+  }
+  return out;
+}
+
+/** Everything the client attached to the project (project_blocks pictures, project_files design files). */
+async function loadAttachments(read: DbClient, projectId: string) {
+  const [blocks, files] = await Promise.all([
+    read.from("project_blocks").select("type,content,storage_path,created_at").eq("project_id", projectId).order("position").limit(40),
+    read.from("project_files").select("file_name,storage_path,uploaded_at").eq("project_id", projectId).order("uploaded_at").limit(40),
+  ]);
+  const blockRows = (blocks.data ?? []) as { type: string; content: string | null; storage_path: string | null; created_at: string }[];
+  const fileRows = (files.data ?? []) as { file_name: string; storage_path: string; uploaded_at: string }[];
+  const pictures = blockRows.filter((b) => b.storage_path);
+  const [imageUrls, fileUrls] = await Promise.all([
+    signed(read, PROJECT_IMAGE_BUCKET, pictures.map((b) => b.storage_path as string)),
+    signed(read, CAD_BUCKET, fileRows.map((f) => f.storage_path)),
+  ]);
+  const attachments: ProjectAttachment[] = [
+    ...pictures.map((b) => {
+      const path = b.storage_path as string;
+      return {
+        name: path.split("/").pop() ?? path,
+        kind: IMAGE_EXT.test(path) ? ("image" as const) : ("file" as const),
+        url: imageUrls.get(path) ?? null,
+        at: b.created_at,
+      };
+    }),
+    ...fileRows.map((f) => ({ name: f.file_name, kind: "file" as const, url: fileUrls.get(f.storage_path) ?? null, at: f.uploaded_at })),
+  ];
+  const clientNotes = blockRows.map((b) => b.content?.trim() ?? "").filter((c) => c.length > 0);
+  return { attachments, clientNotes };
+}
 
 /** The sign-in email lives in auth.users: only the service key reads it. */
 async function authIdentity(service: DbClient | null, userId: string, fallbackEmail: string | null) {
@@ -92,7 +143,10 @@ export async function loadProjectOverview(
     read.from("projects").select("id", { count: "exact", head: true }).eq("user_id", row.user_id),
   ]);
 
-  const { email, anonymous, lastSignInAt } = await authIdentity(service, row.user_id, row.contact_email ?? null);
+  const [{ email, anonymous, lastSignInAt }, attached] = await Promise.all([
+    authIdentity(service, row.user_id, row.contact_email ?? null),
+    loadAttachments(read, projectId),
+  ]);
 
   const inquiryRows = (inquiries.data ?? []) as OverviewInquiry[];
   const overview = buildProjectOverview(row, {
@@ -127,6 +181,8 @@ export async function loadProjectOverview(
     },
     overview,
     pictures,
+    attachments: attached.attachments,
+    clientNotes: attached.clientNotes,
     chatTurns: (session.data as { edit_turns: number | null } | null)?.edit_turns ?? 0,
     events: eventRows,
     aiRuns: ((runs.data ?? []) as { feature: string; outcome: string; error: string | null; created_at: string }[]).map((r) => ({

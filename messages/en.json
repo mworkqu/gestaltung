@@ -2282,6 +2282,10 @@
     "openRequest": "Open the request",
     "noRequest": "A build route is chosen but no request was sent.",
     "activity": "Activity",
+    "attachments": "Files the client attached",
+    "noAttachments": "The client attached nothing to this project.",
+    "openFile": "Open the file",
+    "fileUnavailable": "The file could not be opened.",
     "aiProblems": "AI steps that failed",
     "noEvents": "No recorded activity."
   },
