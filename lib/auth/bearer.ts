@@ -16,7 +16,9 @@ import { createServiceClient } from "@/lib/supabase/service";
 // then comes from `profiles`, exactly as the cookie guards read it, so there is
 // one definition of "admin" and not two. Nothing secret of ours reaches the app.
 
-export type BearerAuth = { ok: true; user: User } | { ok: false; response: Response };
+/** `token` is the caller's own access token, for writes that must act as them
+ *  rather than as the service role — see lib/supabase/as-user.ts. */
+export type BearerAuth = { ok: true; user: User; token: string } | { ok: false; response: Response };
 
 /** `Bearer <token>` → the token, or null when the header is absent or not a bearer header. */
 export function bearerToken(header: string | null | undefined): string | null {
@@ -50,5 +52,5 @@ export async function requireSuperAdminBearer(request: Request): Promise<BearerA
   const { data: profile } = await service.from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (profile?.role !== "super_admin") return { ok: false, response: jsonError("forbidden", 403) };
 
-  return { ok: true, user };
+  return { ok: true, user, token };
 }

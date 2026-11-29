@@ -8,6 +8,7 @@
 
 import { applyShelfUnits, type ShelfResult } from "@/lib/admin/shelf-apply";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { createUserClient } from "@/lib/supabase/as-user";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
   buildBusiness,
@@ -150,8 +151,10 @@ export type AddStockOutcome = {
  * applyShelfUnits, which also gives the product the own-stock offer at 1 day —
  * that is what makes "mine is sold first" true, per docs/SOURCING_ORDER.md.
  */
-export async function addStock(req: AddStockRequest): Promise<MobileResult<AddStockOutcome>> {
-  const db = createServiceClient();
+export async function addStock(req: AddStockRequest, accessToken: string): Promise<MobileResult<AddStockOutcome>> {
+  // As the admin, not as the service role: the database checks auth.uid(),
+  // and set_own_stock refuses a caller it cannot identify.
+  const db = createUserClient(accessToken);
   if (!db) return { ok: false, error: "unavailable" };
 
   let partId: string;

@@ -61,7 +61,7 @@ export async function POST(request: Request) {
   const parsed = parseAddStock(body, new Date());
   if (!parsed.ok) return jsonError("bad_request", 400, { field: parsed.error });
 
-  const res = await addStock(parsed.value);
+  const res = await addStock(parsed.value, auth.token);
   if (!res.ok) return jsonError(res.error === "not_found" ? "not_found" : "unavailable", res.error === "not_found" ? 404 : 503);
 
   return jsonOk(res.data, { headers: NO_STORE });
