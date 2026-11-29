@@ -41,14 +41,19 @@ order suppliers are chosen in.
 
 ## What they talk to
 
-Four endpoints, all admin-only, all under `app/api/mobile/`:
+Five endpoints, all admin-only, all under `app/api/mobile/`:
 
-| Endpoint | |
-|---|---|
-| `GET /api/mobile/summary` | the ideas: what a customer wrote and answered, and whether it is going well |
-| `GET /api/mobile/business` | supply, inventory and demand; `?q=` searches the parts catalogue |
-| `GET /api/mobile/report` | the whole-website report, section by section |
-| `POST /api/mobile/stock` | the only write: units onto our own shelf |
+| Endpoint | | Writes? |
+|---|---|---|
+| `GET /api/mobile/summary` | the ideas: what a customer wrote and answered, and whether it is going well | no |
+| `GET /api/mobile/business` | supply, inventory and demand; `?q=` searches the parts catalogue | no |
+| `GET /api/mobile/report` | the whole-website report, section by section | no |
+| `GET /api/mobile/products` | one product as the apps see it | no |
+| `PATCH /api/mobile/products` | rename a product or change its price — nothing else, and it can create nothing | **yes** |
+| `POST /api/mobile/stock` | units onto our own shelf; creates the part first if the catalogue lacks it | **yes** |
+
+Those two are the whole write surface. Everything else an app can reach is a
+read. Neither can touch orders, customers or projects.
 
 The apps decode by field name. If you rename or reshape what one of those
 returns, change the matching Swift model in the same commit, or the app will
