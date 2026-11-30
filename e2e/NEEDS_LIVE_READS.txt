@@ -13,7 +13,6 @@
 # Format: <spec file> | <test title>   (matches every project and locale suffix)
 home-w7.spec.ts | store page search box shows the same dropdown
 home-w7.spec.ts | search: 'dc motor' shows a dropdown; arrows, Esc, Enter; Add to cart updates the badge
-plan-a-product.spec.ts | home CTA opens /projects/new; Start stays disabled until consent AND text
-plan-a-product.spec.ts | /projects/new has no horizontal overflow
+plan-a-product.spec.ts | home CTA opens the front door; it says what it understood before anything is saved
 social-sign-in.spec.ts | social buttons match the enabled providers
 store.spec.ts | search -> results -> product (Add to cart, upsell) -> checkout redirects to the empty cart

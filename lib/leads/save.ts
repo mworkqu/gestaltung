@@ -11,6 +11,11 @@ import { renderLeadEmail } from "@/lib/email/lead-email";
 import type { QuoteCalc } from "@/lib/studio/request-summary";
 
 import { QUOTE_BUCKET } from "@/lib/design/constants";
+import { EVALUATION_SETTINGS_KEY, readEvaluationSettings } from "@/lib/evaluation/settings";
+import { readIntake } from "@/lib/intake/intake";
+import { ownerReportText } from "@/lib/intake/owner-report";
+import { ideaSummary } from "@/lib/intake/summary";
+import { parseStudioDoc } from "@/lib/studio/schema";
 import { formatFileSize } from "@/lib/format-bytes";
 
 import { printFiles, type ParsedLead } from "./parse";
@@ -213,30 +218,54 @@ async function composeProject(deps: LeadDeps, lead: ParsedLead): Promise<{ messa
   return { message, files };
 }
 
-/** Save the lead to `inquiries` and email the owner. Resolves to which of the two landed. */
-export async function createLead(deps: LeadDeps, lead: ParsedLead): Promise<LeadResult> {
-  let message = lead.message;
-  let quoteCalc: QuoteCalc | null = null;
-  let quoteProjectId: string | null = null;
-  let fileCount = 0;
-  let attachments: ProjectFile[] = [];
+/**
+ * idea_summary: the owner report for a project the caller can read (RLS). Every
+ * line comes from the saved project and the owner's settings; the body only
+ * names the project. An unreadable project leaves the fallback message.
+ */
+async function composeIdea(deps: LeadDeps, lead: ParsedLead): Promise<string | null> {
+  if (!lead.projectId) return null;
+  try {
+    const supabase = await deps.userClient();
+    const { data } = await supabase.from("projects").select("name, brief, spec, studio").eq("id", lead.projectId).maybeSingle();
+    if (!data) return null;
+    const row = data as { name: string | null; brief: string | null; spec: unknown; studio: unknown };
+    const { data: setting } = await supabase.from("store_settings").select("value").eq("key", EVALUATION_SETTINGS_KEY).maybeSingle();
+    const settings = readEvaluationSettings((setting as { value: unknown } | null)?.value);
+    const intake = readIntake(row.spec);
+    return ownerReportText({
+      projectName: row.name || "New project",
+      link: `${deps.origin}/${lead.locale}/projects/${lead.projectId}/summary`,
+      brief: row.brief ?? "",
+      intake,
+      summary: ideaSummary(parseStudioDoc(row.studio)?.spec, intake, settings),
+      settings,
+    });
+  } catch (err) {
+    console.error("store-lead: idea summary lookup failed", err);
+    return null;
+  }
+}
 
-  if (lead.isQuote) {
-    message = await composeQuote(deps, lead);
-  }
-  if (lead.isStudio) {
-    const c = await composeStudio(deps, lead);
-    ({ message, quoteCalc, quoteProjectId } = c);
-  }
-  if (lead.isPrint) {
-    const c = await composePrint(deps, lead);
-    ({ message, fileCount } = c);
-  }
+type Message = Composed & { fileCount: number; attachments: ProjectFile[] };
+
+/** The stored message for the lead's source (a lead has exactly one), with what the save and the e-mail need beside it. */
+async function composeMessage(deps: LeadDeps, lead: ParsedLead): Promise<Message> {
+  const out: Message = { message: lead.message, quoteCalc: null, quoteProjectId: null, fileCount: 0, attachments: [] };
+  if (lead.isQuote) return { ...out, message: await composeQuote(deps, lead) };
+  if (lead.isStudio) return { ...out, ...(await composeStudio(deps, lead)) };
+  if (lead.isPrint) return { ...out, ...(await composePrint(deps, lead)) };
   if (lead.isProject) {
     const c = await composeProject(deps, lead);
-    message = c.message;
-    attachments = c.files;
+    return { ...out, message: c.message, attachments: c.files };
   }
+  if (lead.isIdea) return { ...out, message: (await composeIdea(deps, lead)) ?? lead.message };
+  return out;
+}
+
+/** Save the lead to `inquiries` and email the owner. Resolves to which of the two landed. */
+export async function createLead(deps: LeadDeps, lead: ParsedLead): Promise<LeadResult> {
+  const { message, quoteCalc, quoteProjectId, fileCount, attachments } = await composeMessage(deps, lead);
 
   const { name, phone, email, locale, contactKind, src, items } = lead;
   let saved = false;

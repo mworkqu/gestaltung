@@ -49,6 +49,8 @@ export type Spec = {
   routeRecommendation?: RouteRecommendation | null;
   /** Set once the client agreed to send their brief to an outside provider. */
   aiConsent?: AiConsent | null;
+  /** What the front door learned (lib/intake/intake.ts reads it; never trusted as typed). */
+  intake?: unknown;
 };
 
 /**

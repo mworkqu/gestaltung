@@ -82,6 +82,22 @@ Owner decisions taken during the 2026-11 consolidation and hosting-split stage. 
 6. **The website stays on Vercel.** The Cloudflare Workers free plan allows 10 ms CPU per request; real use would need the US$5 per month paid plan, which the no-subscription rule forbids. CAD and grading do not move to Cloudflare either (Containers need the paid plan).
 7. **Claude API: allowed in principle, nothing built.** It would be the first paid AI service, so ask before adding it. (The 2026-10-23 model-per-level decision above still stands.)
 
+## Idea to product: one front door, project sizes, a paid report (owner, 2026-11-30)
+
+Branch `simplify/full-evaluation`. Map the owner reviewed: https://claude.ai/artifact/DkQTvM9PxHfWHHCQTtxjKc. Stage notes: `docs/history/2026-11-full-evaluation.md`.
+
+- **One front door** (`/projects/new`): the visitor describes the idea and may attach files; the site says in one sentence what it understood and the visitor confirms or corrects it. Four paths: parts only (store), a circuit only, make my file, a full product. Nothing is charged at the door. The router is rules in code (`lib/intake/route.ts`), not a model.
+- **Price by project size, never by who the visitor says they are.** Sizes: Spark, Build, Lab, Launch (`lib/evaluation/sizes.ts`), derived from the existing build classifier; a product that will be sold is Launch. The old tier ids stay in the database.
+- **Full report prices:** QAR 10 / 25 / 50 / 50, circuit-only report QAR 10, never below QAR 10. The report price comes off an order of the report's parts or of making, within 30 days. Engineer: QAR 250 per hour. All in `store_settings.evaluation` (defaults in `lib/evaluation/settings.ts`).
+- **Expected project totals per size are internal** (500-1,000 / 1,000-5,000 / 5,000-10,000 / above 10,000 QAR): owner report only, never shown to a customer.
+- **Free idea summary** is a page (`/projects/[id]/summary`), not a PDF. It needs a WhatsApp number first; that creates one lead with the owner report. It holds no part names, no part prices and no wiring, and ends in one button: the full report with its price.
+- **Customers never see** the words credit, token, tier, plan, session or regeneration (e2e `intake.spec.ts` checks the new pages).
+- **Where automation stops** (CNC, laser, parts the store does not sell, Launch): show an estimate marked as an estimate, the engineer confirms, and code learns from confirmed prices. Not built yet.
+- **Payment for the report:** Fawran first; card payment when the owner has it ready (about two weeks). Not built yet.
+- **AI cost stays zero:** local model on the Mac first, unpaid tiers as fallback, a Claude slot that is off until the owner adds a key. Not built yet. Say nothing to customers about privacy of ideas either way.
+- **Legal text** still describes credits (terms §3(d), §13). The owner approved drafting new wording in `LEGAL_PAGES_DRAFT.md`; not done yet, and it needs his approval of the exact text.
+- Supersedes, for customers, the 2026-10 build levels / ideation tokens / Maker Pass / monthly plans above. Those systems are still in the code and on the pages until round 3.
+
 ## Notes
 
 - The pre-audit `CLAUDE.md` still said in its permanent notes that the WhatsApp number was not published yet (env var `NEXT_PUBLIC_WHATSAPP_NUMBER`, falling back to /contact; "owner chose not to publish the number publicly until launch"). D10 (above) is the later, dated decision; the current `CLAUDE.md` keeps that permanent note unchanged.

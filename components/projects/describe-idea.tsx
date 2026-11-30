@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { MessagesScope } from "@/components/i18n/messages-scope";
-import { NewProjectChat } from "@/components/projects/new-project-chat";
+import { IntakeDoor } from "@/components/intake/intake-door";
 import { TurnstileChallenge } from "@/components/turnstile-challenge";
 import { turnstileEnabledForPages } from "@/lib/turnstile-server";
 import { cn } from "@/lib/utils";
@@ -36,7 +36,7 @@ export async function DescribeIdea({ locale, destination }: { locale: string; de
           <p className="text-base leading-relaxed text-body">{t("describeSub")}</p>
         </header>
 
-        <NewProjectChat destination={destination} turnstileEnabled={turnstileEnabled} />
+        <IntakeDoor destination={destination} turnstileEnabled={turnstileEnabled} />
         <TurnstileChallenge enabled={turnstileEnabled} />
       </div>
     </MessagesScope>

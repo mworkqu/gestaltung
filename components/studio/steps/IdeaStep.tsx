@@ -433,6 +433,16 @@ export function IdeaStep({
               {t("ideaCard.updatePartsNote")}
             </p>
           )}
+          {/* 2026-11-30: the idea ends in its summary page (what we understood, the size, the report offer). */}
+          {spec && !busy && (
+            <Link
+              href={ctx.api.mode === "mock" ? "/e2e-fixtures/idea-summary" : `/projects/${ctx.projectId}/summary`}
+              className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-cobalt px-6 py-3 text-sm font-semibold text-white transition hover:bg-cobalt-hover active:scale-[0.98] sm:w-auto"
+              data-testid="studio-summary-link"
+            >
+              {t("ideaCard.summaryCta")}
+            </Link>
+          )}
         </div>
       </div>
       <TierCheckpoint ask={paused?.ask ?? null} onApprove={approvePaused} onKeep={keepPaused} />

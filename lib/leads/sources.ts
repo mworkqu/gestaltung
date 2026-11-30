@@ -52,6 +52,14 @@ export const SOURCES: Record<string, LeadSourceDef> = {
     subject: (n, { count }) => `New project request — ${n}${count ? ` · ${count} file${count === 1 ? "" : "s"}` : ""}`,
     fallbackMessage: "Project request.",
   },
+  // The free idea summary (lib/intake): a visitor left a WhatsApp number to
+  // read it. The message is the owner report, composed on the server from the
+  // project itself (lib/intake/owner-report.ts), never from the request body.
+  idea_summary: {
+    label: "Idea summary",
+    subject: (n) => `New idea — ${n}`,
+    fallbackMessage: "Idea summary requested.",
+  },
   // A project sent from the client's own AI chat through the MCP server
   // (lib/plugin/server). The server writes this lead itself; the subject names
   // the chat app, see pluginProjectSubject.

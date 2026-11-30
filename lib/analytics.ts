@@ -26,7 +26,7 @@ export type AnalyticsEvents = {
   add_to_cart: { sku: string; qty: number };
   checkout_started: { items: number; total_qar: number };
   order_placed: { order_id: string; total_qar: number; method: string };
-  phone_captured: { where: "bom" | "save-link" | "quote" | "order" };
+  phone_captured: { where: "bom" | "save-link" | "quote" | "order" | "intake_make" | "idea_summary" };
   pricing_viewed: { plan?: string };
   // P3-06 kit attach rate: a whole BOM added as one project kit, and an
   // upsell product added from the BOM ("Also useful") or a product page

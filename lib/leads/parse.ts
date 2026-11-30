@@ -28,6 +28,8 @@ export type ParsedLead = {
   isPrint: boolean;
   /** project_request: the idea is `message`, the attachments are `attachments`. */
   isProject: boolean;
+  /** idea_summary: the owner report is composed from `projectId`; nothing else in the body is used. */
+  isIdea: boolean;
   name: string;
   phone: string;
   email: string | null;
@@ -101,6 +103,12 @@ export function printFiles(raw: unknown, userId: string | null, projectId: strin
   return [...new Set(out)];
 }
 
+/** The name used when a source may arrive without one (the visitor is known by their project). */
+function fallbackName(source: string): string {
+  if (source === "studio_quote" || source === "print_request") return "Design Studio visitor";
+  return source === "idea_summary" ? "Idea visitor" : "";
+}
+
 /** Validate a decoded JSON body. Refusals: bad_request 400, missing_fields 422, invalid_phone 422. */
 export function parseLead(raw: unknown): LeadParseResult {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
@@ -114,9 +122,10 @@ export function parseLead(raw: unknown): LeadParseResult {
   const isPrint = source === "print_request";
   const isQuote = source === "bom_quote";
   const isProject = source === "project_request";
+  const isIdea = source === "idea_summary";
   const withItems = isQuote || isStudio || isPrint;
 
-  const name = fields.name || (isStudio || isPrint ? "Design Studio visitor" : "");
+  const name = fields.name || fallbackName(source);
   const src = sourceFor(source);
   const items = withItems ? quoteItems(body.items) : [];
   const contactKind =
@@ -125,7 +134,9 @@ export function parseLead(raw: unknown): LeadParseResult {
       : null;
 
   // A project request without the idea is an empty lead: the description is required.
-  if (!name || !fields.phone || (withItems && !items.length) || (isProject && !fields.message)) {
+  const incomplete =
+    (withItems && !items.length) || (isProject && !fields.message) || (isIdea && !fields.projectId);
+  if (!name || !fields.phone || incomplete) {
     return { ok: false, code: "missing_fields", status: 422 };
   }
   // W2: the same rule every form checks before sending (lib/phone.ts) — a
@@ -147,6 +158,7 @@ export function parseLead(raw: unknown): LeadParseResult {
       isStudio,
       isPrint,
       isProject,
+      isIdea,
       name,
       phone: fields.phone,
       email: fields.email,

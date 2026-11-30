@@ -46,17 +46,20 @@ export function newProjectInsert({
   text,
   destination,
   now,
+  intake,
 }: {
   userId: string;
   text: string;
   destination: string;
   now: Date;
+  /** What the front door learned (lib/intake/intake.ts); stored with the same insert. */
+  intake?: unknown;
 }): { user_id: string; name: string; brief: string; spec: Spec } {
   return {
     user_id: userId,
     name: DEFAULT_PROJECT_NAME,
     brief: text.trim(),
-    spec: { ...EMPTY_SPEC, aiConsent: { at: now.toISOString(), destination } },
+    spec: { ...EMPTY_SPEC, aiConsent: { at: now.toISOString(), destination }, ...(intake ? { intake } : {}) },
   };
 }
 
