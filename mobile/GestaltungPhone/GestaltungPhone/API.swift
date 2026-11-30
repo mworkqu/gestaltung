@@ -100,6 +100,38 @@ struct API: Sendable {
         return try await send(Config.productsURL, method: "PATCH", body: body, as: ProductItem.self)
     }
 
+    // MARK: - The photo inbox
+
+    /// Photos waiting, and the drafts Claude has written for them.
+    func intake() async throws -> IntakeView {
+        try await get(Config.intakeURL, as: IntakeView.self)
+    }
+
+    /// Put one picture in the inbox. It becomes nothing else until a draft is
+    /// applied: no part, no product, nothing in the shop.
+    func uploadPhoto(_ data: Data, contentType: String) async throws -> String {
+        let token = try await tokenOrThrow()
+        var req = URLRequest(url: Config.intakeURL)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        req.httpBody = data
+        // A full-size photo on a phone line needs longer than a JSON call.
+        req.timeoutInterval = 90
+        return try await send(req, as: IntakeSaved.self).path
+    }
+
+    /// Turn one draft into a part on our shelf, with the count you typed.
+    func applyDraft(_ path: String, qty: Int) async throws -> IntakeApplied {
+        try await post(Config.intakeApplyURL, body: ["draft": path, "qty": qty], as: IntakeApplied.self)
+    }
+
+    /// Throw a draft away without creating anything.
+    func discardDraft(_ path: String) async throws {
+        struct Removed: Decodable { let removed: [String] }
+        _ = try await post(Config.intakeApplyURL, body: ["draft": path, "discard": true], as: Removed.self)
+    }
+
     private func post<T: Decodable>(_ url: URL, body: [String: Any], as type: T.Type) async throws -> T {
         try await send(url, method: "POST", body: body, as: T.self)
     }

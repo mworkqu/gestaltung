@@ -7,6 +7,7 @@ enum CompanyTab: String, CaseIterable, Identifiable {
     case home = "Company"
     case money = "Money"
     case inventory = "Inventory"
+    case intake = "Intake"
     case suppliers = "Suppliers"
     case demand = "Demand"
 
@@ -17,6 +18,7 @@ enum CompanyTab: String, CaseIterable, Identifiable {
         case .home: return "building.columns"
         case .money: return "banknote"
         case .inventory: return "shippingbox"
+        case .intake: return "camera.viewfinder"
         case .suppliers: return "building.2"
         case .demand: return "magnifyingglass"
         }
