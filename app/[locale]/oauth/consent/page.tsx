@@ -142,11 +142,20 @@ export default async function ConsentPage({
           {t("knownChat", { chat, host: redirectHost })}
         </p>
       ) : (
+        // `destructive` is a CSS variable that was never registered in
+        // tailwind.config.ts, so text-/bg-/border-destructive render nothing at
+        // all (230 uses across the app are silently uncoloured). Until that is
+        // fixed site-wide, this panel names the colour itself — a warning that
+        // does not look like one is not a warning.
         <div
-          className="flex gap-2 rounded-2xl border border-destructive/40 bg-destructive/5 p-3"
+          className="flex gap-2 rounded-2xl border border-[hsl(var(--destructive)/0.45)] bg-[hsl(var(--destructive)/0.06)] p-3"
           data-testid="consent-unknown"
         >
-          <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-destructive" strokeWidth={1.5} aria-hidden />
+          <TriangleAlert
+            className="mt-0.5 h-5 w-5 shrink-0 text-[hsl(var(--destructive))]"
+            strokeWidth={1.5}
+            aria-hidden
+          />
           <div className="space-y-1">
             <p className="text-sm font-semibold text-heading">{t("unknownTitle")}</p>
             <p className="text-sm text-body">{t("unknownBody", { host: redirectHost })}</p>
