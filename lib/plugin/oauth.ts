@@ -150,3 +150,35 @@ export function pluginUserFrom(
 
 /** Does this token allow the tool that needs `scope`? */
 export const hasScope = (user: PluginUser | null, scope: PluginScope): boolean => !!user && user.scopes.includes(scope);
+
+/**
+ * Which chat host a consent request would send the person back to.
+ *
+ * Dynamic client registration is open by design — any client may register
+ * itself with our authorization server — so the NAME on a registration proves
+ * nothing: someone can call themselves "Gestaltung360 Official". The redirect
+ * URI cannot be faked the same way, because the authorization code only ever
+ * goes to the address the client registered. So this is what the consent page
+ * recognises, and anything it does not recognise is called out there as such.
+ *
+ * Returns the chat's name, or null when we do not publish a plugin for it.
+ */
+const KNOWN_CHAT_HOSTS: ReadonlyArray<{ label: string; hosts: readonly string[] }> = [
+  { label: "Claude", hosts: ["claude.ai", "claude.com", "anthropic.com"] },
+  { label: "ChatGPT", hosts: ["chatgpt.com", "openai.com"] },
+];
+
+export function knownChatClient(redirectUri: string): string | null {
+  let host: string;
+  try {
+    const url = new URL(redirectUri);
+    // http:// and the loopback redirects a desktop client may use are not
+    // something we vouch for on this screen.
+    if (url.protocol !== "https:") return null;
+    host = url.hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  const match = KNOWN_CHAT_HOSTS.find(({ hosts }) => hosts.some((h) => host === h || host.endsWith(`.${h}`)));
+  return match ? match.label : null;
+}

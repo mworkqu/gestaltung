@@ -5757,6 +5757,9 @@
   "OauthConsent": {
     "title": "Connect your Gestaltung360 account",
     "intro": "{client} is asking to use your Gestaltung360 account from your chat.",
+    "knownChat": "This is {chat}. When you allow it, you are sent back to {host}.",
+    "unknownTitle": "We do not recognise this app",
+    "unknownBody": "We publish a plugin for Claude and for ChatGPT only, and this request sends you back to {host} instead. Any app can register itself with our sign-in and choose the name shown above, so treat that name as a claim, not a fact. Continue only if you started this yourself and you know {host}.",
     "canProject": "Send a design to us and save it as a project in your account.",
     "canCart": "Put store parts in your cart. You check out on gestaltung360.com yourself.",
     "canMeeting": "Book a paid meeting with our engineer using the name and number saved on your account.",

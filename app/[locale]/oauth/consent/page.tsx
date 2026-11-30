@@ -1,4 +1,4 @@
-import { CircleAlert, ShieldCheck } from "lucide-react";
+import { CircleAlert, ShieldCheck, TriangleAlert } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
@@ -6,6 +6,7 @@ import { Link } from "@/i18n/navigation";
 import { getAuthUserCached } from "@/lib/auth/guards";
 import { signInHref } from "@/lib/auth/next-path";
 import { asLocale } from "@/lib/locale";
+import { knownChatClient } from "@/lib/plugin/oauth";
 import { companyLine } from "@/lib/meetings/copy";
 import { createClient } from "@/lib/supabase/server";
 import { approveAction, denyAction } from "./actions";
@@ -115,6 +116,11 @@ export default async function ConsentPage({
     }
   })();
 
+  // Registration is open, so the name above is whatever the app called itself.
+  // The redirect host is not: the code only ever goes where the app registered
+  // it. So that is what we vouch for, and anything else is flagged.
+  const chat = knownChatClient(data.redirect_uri);
+
   const hidden = (
     <>
       <input type="hidden" name="authorization_id" value={data.authorization_id} />
@@ -130,6 +136,23 @@ export default async function ConsentPage({
       </h1>
 
       <p className="text-sm text-body">{t("intro", { client: clientName })}</p>
+
+      {chat ? (
+        <p className="text-sm text-body" data-testid="consent-known">
+          {t("knownChat", { chat, host: redirectHost })}
+        </p>
+      ) : (
+        <div
+          className="flex gap-2 rounded-2xl border border-destructive/40 bg-destructive/5 p-3"
+          data-testid="consent-unknown"
+        >
+          <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-destructive" strokeWidth={1.5} aria-hidden />
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-heading">{t("unknownTitle")}</p>
+            <p className="text-sm text-body">{t("unknownBody", { host: redirectHost })}</p>
+          </div>
+        </div>
+      )}
 
       <ul className="space-y-2 text-sm text-body">
         <li>• {t("canProject")}</li>
