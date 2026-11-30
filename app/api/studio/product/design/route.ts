@@ -6,7 +6,8 @@ import { studioCall, logClamp, studioRequest } from "@/lib/studio/server/context
 import { loadDocPrivate, updateProductDoc } from "@/lib/studio/server/doc";
 import { DesignBody, guestDesignLimit, json, newDesignId, partsOf, productSpecHash, saveErrorStatus, serviceLimitStore, loadErrorStatus } from "@/lib/studio/server/product";
 import { ideaCharge, ideaStatus, tokenInfo } from "@/lib/studio/server/tokens";
-import { regenCost, tierOf } from "@/lib/studio/tiers";
+import { reportPaid } from "@/lib/evaluation/paid";
+import { IDEATION, IDEA_CHARGING, regenCost, tierOf } from "@/lib/studio/tiers";
 import { geminiConfigured } from "@/lib/prototyping/providers/gemini-client";
 
 // POST /api/studio/product/design {projectId, count 1..3, exclude?: Archetype[]}
@@ -50,6 +51,14 @@ export async function POST(request: Request) {
   const status = cost > 0 ? await ideaStatus(supabase, project.id) : null;
   if (status && status.role !== "admin" && cost > status.balance) {
     return json({ error: "no_tokens", need: cost, tokens: tokenInfo({ status, spec: doc.spec }) }, 402);
+  }
+
+  // Since 2026-12-01 no tokens are taken (IDEA_CHARGING is off): the designs after
+  // the free one come with the paid project report instead. Checked before any model call.
+  //   → 402 {error: "report_needed"}
+  if (!IDEA_CHARGING.enabled && isRegen && regensSoFar >= IDEATION.regenFree) {
+    const who = await ideaStatus(supabase, project.id);
+    if (who?.role !== "admin" && !(await reportPaid(supabase, project.id))) return json({ error: "report_needed" }, 402);
   }
 
   const { getPart } = await studioLibrary();

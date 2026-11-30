@@ -1,8 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { clampSpec, type ProductSpec } from "./schema";
 import { IDENTITY_OVERLAP_MIN, identityOverlap, identityScript, identityWords, ideaKey, newIdeaTurn } from "./identity";
 import { chargePlan } from "./tiers";
+import { IDEA_CHARGING } from "./tiers";
+// Ideation-token charging is switched off in production (lib/studio/tiers.ts,
+// 2026-12-01). The rules are kept, so this file runs them with the switch on.
+beforeAll(() => {
+  IDEA_CHARGING.enabled = true;
+});
+afterAll(() => {
+  IDEA_CHARGING.enabled = false;
+});
 
 /** A card: only the identity fields matter here (name, one-liner, the goal). */
 const card = (name: string, oneLine: string, goal = oneLine, extra: Partial<ProductSpec> = {}): ProductSpec =>

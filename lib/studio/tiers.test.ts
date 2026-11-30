@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { clampScope, clampSpec, clampUnderstanding, type BuildScope, type ProductSpec } from "./schema";
 import { syncMovers } from "./ai/spec";
@@ -15,6 +15,15 @@ import {
   turnsUntilCharge,
 } from "./tiers";
 import { callCostUsd } from "../ai/prices";
+import { IDEA_CHARGING } from "./tiers";
+// Ideation-token charging is switched off in production (lib/studio/tiers.ts,
+// 2026-12-01). The rules are kept, so this file runs them with the switch on.
+beforeAll(() => {
+  IDEA_CHARGING.enabled = true;
+});
+afterAll(() => {
+  IDEA_CHARGING.enabled = false;
+});
 
 const base = clampSpec({ name: "Plant buddy", oneLine: "Waters a plant", quantity: 1 });
 const withU = (u: unknown, scope?: BuildScope): ProductSpec => ({
@@ -320,5 +329,38 @@ describe("callCostUsd", () => {
   });
   it("unknown model → null", () => {
     expect(callCostUsd({ model: "mystery", promptTokens: 10 })).toBeNull();
+  });
+});
+
+describe("with ideation charging switched off (production since 2026-12-01)", () => {
+  beforeAll(() => {
+    IDEA_CHARGING.enabled = false;
+  });
+  afterAll(() => {
+    IDEA_CHARGING.enabled = true;
+  });
+
+  const big = clampSpec({ name: "Arm", understanding: { controller: "Arduino Mega", sensors: [{ name: "Encoder", count: 6 }] } }) as ProductSpec;
+
+  it("never asks and never takes anything, at any size or for a different product", () => {
+    for (const opts of [
+      { started: false, spec: big },
+      { started: true, storedTier: "explorer", spec: big },
+      { started: true, storedTier: "maker", spec: big, newIdea: true },
+      { started: false, spec: { ...big, scope: clampScope({ customPcb: true }) } as ProductSpec },
+    ]) {
+      const plan = chargePlan(opts);
+      expect(plan.amount).toBe(0);
+      expect(plan.needsApproval).toBe(false);
+    }
+  });
+
+  it("still classifies the build, because the size sets the report price", () => {
+    expect(chargePlan({ started: false, spec: big }).tier.id).toBe("maker");
+  });
+
+  it("a new 3D design costs no tokens", () => {
+    expect(regenCost(0, big)).toBe(0);
+    expect(regenCost(7, big)).toBe(0);
   });
 });

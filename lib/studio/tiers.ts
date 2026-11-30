@@ -34,8 +34,25 @@
 // and accepts in idea_token_charge (explorer | maker | engineer), so they stay
 // as they are; `level` is the owner's 1 / 2 / 3 numbering.
 
+// 2026-12-01 (owner, "idea to product" round 3): DESCRIBING AN IDEA IS NOT CHARGED
+// AT ANY SIZE, and no ideation token is taken anywhere. IDEA_CHARGING below is
+// off, so chargePlan() never asks for approval and never takes anything, and
+// regenCost() is always 0. The size of the build now only sets the price of the
+// paid project report (lib/evaluation/sizes.ts). Everything else here stays as it
+// was — the tiers still drive the report price, the model choice and the owner's
+// telemetry, and the charging rules are kept (and still tested, with the switch
+// turned on) because stopping their use and deleting them are separate decisions.
+// Balances people hold are not touched.
+
 import type { BuildScope, ProductSpec } from "./schema";
 import { actuatorTotals } from "./actuators";
+
+/**
+ * The one switch for ideation-token charging. Off since 2026-12-01: nothing is
+ * quoted, approved or taken. A test that exercises the charging rules sets
+ * `enabled` to true for its own run.
+ */
+export const IDEA_CHARGING = { enabled: false };
 
 export type TierId = "explorer" | "maker" | "engineer";
 
@@ -316,7 +333,7 @@ export function chargePlan(opts: {
   const up = tierRank(tier.id) > tierRank(from.id);
   const full = newProduct ? tier.upfront : up ? escalationCost(from.id, tier.id) : 0;
   const kind: ChargeKind = newProduct ? "new_product" : !opts.started ? "new_idea" : up ? "escalation" : "none";
-  const amount = opts.admin ? 0 : full;
+  const amount = opts.admin || !IDEA_CHARGING.enabled ? 0 : full;
   const approvedEnough = opts.approved ? tierRank(tierById(opts.approved).id) >= tierRank(tier.id) : false;
   return { tier, from, kind, amount, needsApproval: amount > 0 && !approvedEnough, reasons };
 }
@@ -336,6 +353,6 @@ export function turnsUntilCharge(editTurnsSoFar: number): number {
  * every later one costs regenCost × tier (admins are never charged, see idea_token_charge).
  */
 export function regenCost(regensSoFar: number, spec: SpecLike | null | undefined): number {
-  if (regensSoFar < IDEATION.regenFree) return 0;
+  if (!IDEA_CHARGING.enabled || regensSoFar < IDEATION.regenFree) return 0;
   return IDEATION.regenCost * tierOf(spec).multiplier;
 }

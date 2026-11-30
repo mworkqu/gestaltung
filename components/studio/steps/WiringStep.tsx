@@ -221,7 +221,14 @@ export function WiringStep({
       )}
 
       {problem && <Problem>{problem}</Problem>}
-      {blocked && <AccessNote reason={blocked} step="wiring" projectName={ctx.projectName} />}
+      {blocked && (
+        <AccessNote
+          reason={blocked}
+          step="wiring"
+          projectName={ctx.projectName}
+          reportHref={ctx.api.mode === "mock" ? "/e2e-fixtures/idea-summary?view=offer" : `/projects/${ctx.projectId}/report`}
+        />
+      )}
     </StepFrame>
   );
 }

@@ -1,7 +1,7 @@
 // P5-16 product API: owner checks, guest limit, credits, the model gate, and the
 // doc save that can't erase or forge server-owned data. Mocked Supabase + Gemini.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CODE_LIBRARY } from "@/lib/studio/library";
 import { emptyStudioDoc, type StudioDoc } from "@/lib/studio/schema";
@@ -9,6 +9,15 @@ import { GOLDEN_IDEAS, goldenParts } from "@/lib/studio/product/__fixtures__/gol
 import { archetypeDefault } from "@/lib/studio/product/archetypes";
 import { regenCost } from "@/lib/studio/tiers";
 import { fakeSupabase, type FakeDb } from "./fake-supabase";
+import { IDEA_CHARGING } from "@/lib/studio/tiers";
+// Ideation-token charging is switched off in production (lib/studio/tiers.ts,
+// 2026-12-01). The rules are kept, so this file runs them with the switch on.
+beforeAll(() => {
+  IDEA_CHARGING.enabled = true;
+});
+afterAll(() => {
+  IDEA_CHARGING.enabled = false;
+});
 
 type Fake = ReturnType<typeof fakeSupabase>;
 const state: { main: Fake; service: Fake | null; gemini: boolean; answers: unknown[] } = {
@@ -257,6 +266,28 @@ describe("POST /design regeneration (feedback + ideation tokens)", () => {
     expect(state.answers).toHaveLength(left); // no model call consumed an answer
     expect(charges()).toHaveLength(0);
     expect(regens()).toBe(1);
+  });
+
+  describe("with token charging off (production)", () => {
+    beforeAll(() => {
+      IDEA_CHARGING.enabled = false;
+    });
+    afterAll(() => {
+      IDEA_CHARGING.enabled = true;
+    });
+
+    it("the first new design is free; the next needs the paid report, and nothing is charged", async () => {
+      state.gemini = true;
+      tokenRpc(50);
+      state.answers = [aiAnswer(), aiAnswer(), aiAnswer()];
+      expect((await design(post({ projectId: P, count: 1, feedback: "broke test one" }))).status).toBe(200);
+      const left = state.answers.length;
+      const r = await design(post({ projectId: P, count: 1, feedback: "broke test two" }));
+      expect(r.status).toBe(402);
+      expect(((await r.json()) as { error: string }).error).toBe("report_needed");
+      expect(state.answers).toHaveLength(left); // the model was not called
+      expect(charges()).toHaveLength(0);
+    });
   });
 });
 

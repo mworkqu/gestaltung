@@ -22,15 +22,17 @@
 //  * 2026-10-18: "Our understanding" (UnderstandingPanel) sits on top of the main
 //    column — goal, how it works, the parts with counts and the build tier — and
 //    the chat moves to the side column. Every turn the agent rebuilds the whole
-//    understanding. Ideation tokens: the balance line above the chat (a new idea
-//    1, edits 1 per N messages, × the tier); a tier change shows a notice.
+//    understanding.
+//  * 2026-12-01: describing an idea is not charged at any size, so the balance
+//    line, the "your build grew" notice and the approval dialog are gone. The
+//    size of the build shows on the idea summary page, with the report price.
 //
 // Consent: a project created on /projects/new already has it; otherwise the
 // existing consent line shows and is recorded on the first send.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
-import { Check, ChevronDown, Coins, Minus, Plus, Send, TrendingUp } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { Check, ChevronDown, Minus, Plus, Send } from "lucide-react";
 
 import { ChatConsent } from "@/components/prototyping/chat-thread";
 import { LIMITS, type ActuatorKind, type ProductSpec, type StudioDoc } from "@/lib/studio/schema";
@@ -41,18 +43,13 @@ import {
   answersFrom, cardRows, changedRows, forModel, historyFrom, sameSpec, type CardRow, type IdeaMessage,
 } from "@/lib/studio/client/steps";
 import { STEP_ACCENT } from "@/lib/studio/palette";
-import { type TierId } from "@/lib/studio/tiers";
-import { tokenCopyParams } from "@/lib/billing/config";
-import type { ApprovalAsk, TokenInfo } from "@/lib/studio/client/api";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { StudioCtx } from "../studio-ctx";
 import { AiWait } from "../AiWait";
-import { TierCheckpoint } from "../TierCheckpoint";
 import { UnderstandingPanel } from "./UnderstandingPanel";
 import { Bar, MainButton, Problem, StepFrame } from "../ui";
 import { problemKey } from "./problem";
-import { intlTag, asLocale } from "@/lib/locale";
 
 const accent = STEP_ACCENT.idea;
 const FRESH_MS = 1600;
@@ -91,19 +88,6 @@ export function IdeaStep({
   // Phones: the card panel opens by itself once the spec is there.
   const [cardOpen, setCardOpen] = useState(Boolean(doc?.spec));
   const [understandingOpen, setUnderstandingOpen] = useState(true);
-  const [tokens, setTokens] = useState<TokenInfo | null>(null);
-  const [outOfTokens, setOutOfTokens] = useState(false);
-  /** Shown once after the turn that moved the build to another tier (never stored, never sent to the AI). */
-  const [tierNotice, setTierNotice] = useState<{ dir: "up" | "down"; tier: TokenInfo["tier"]; m: number } | null>(null);
-  /**
-   * The tier checkpoint: the server answered "this turn costs tokens" and withheld the new card.
-   * `turn` is what to resend on approval; nothing is charged until then.
-   */
-  const [paused, setPaused] = useState<{
-    ask: ApprovalAsk;
-    reply: string;
-    turn: { idea: string; history: IdeaMessage[]; current: ProductSpec | null };
-  } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const started = useRef(false);
@@ -113,31 +97,22 @@ export function IdeaStep({
     requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
   };
 
-  async function ask(nextIdea: string, history: IdeaMessage[], current: ProductSpec | null, approveTier?: TierId) {
+  async function ask(nextIdea: string, history: IdeaMessage[], current: ProductSpec | null) {
     setBusy(true);
     setProblem(null);
-    setOutOfTokens(false);
-    setTierNotice(null);
-    const r = await ctx.api.spec({ idea: nextIdea, messages: forModel(history), locale: ctx.locale, current, approveTier: approveTier ?? null });
+    const r = await ctx.api.spec({ idea: nextIdea, messages: forModel(history), locale: ctx.locale, current, approveTier: null });
     setBusy(false);
     if (!r.ok) {
-      if (r.error === "no_tokens") {
-        setOutOfTokens(true);
-        void ctx.api.tokens?.().then((v) => v && setTokens(v));
-      } else setProblem(t(problemKey(r)));
+      setProblem(t(problemKey(r)));
       focusInput();
       return;
     }
     const data = r.data;
+    // Nothing is charged for an idea any more, so the server never asks first.
     if ("needsApproval" in data) {
-      // Nothing was charged: the balance is the server's current one, the new card is withheld.
-      if (data.tokens) setTokens(data.tokens);
-      setPaused({ ask: data.needsApproval, reply: data.reply?.trim() ?? "", turn: { idea: nextIdea, history, current } });
+      setProblem(t("failed"));
+      focusInput();
       return;
-    }
-    if (data.tokens) {
-      setTokens(data.tokens);
-      if (data.tokens.tierChange) setTierNotice({ dir: data.tokens.tierChange, tier: data.tokens.tier, m: data.tokens.multiplier });
     }
     if ("question" in data) {
       setMessages([...history, { role: "assistant", text: data.question, choices: data.choices }]);
@@ -154,23 +129,6 @@ export function IdeaStep({
       const changedLabels = "changed" in data ? data.changed : [];
       setMessages([...history, { role: "assistant", text: reply, note: true, ...(updated ? { changed: changedLabels } : {}) }]);
     }
-    focusInput();
-  }
-
-  /** Approve: the same turn again with the quoted tier (the server answers from its cache and charges the quote). */
-  function approvePaused() {
-    if (!paused) return;
-    const { ask: a, turn } = paused;
-    setPaused(null);
-    void ask(turn.idea, turn.history, turn.current, a.tier);
-  }
-
-  /** Keep refining: nothing spent, the previous card stays; the AI's note (if any) joins the chat. */
-  function keepPaused() {
-    if (!paused) return;
-    const { reply, turn } = paused;
-    setPaused(null);
-    if (reply) setMessages([...turn.history, { role: "assistant", text: reply, note: true }]);
     focusInput();
   }
 
@@ -210,15 +168,6 @@ export function IdeaStep({
     onDraft(spec, answersFrom(idea || spec.oneLine || spec.name, messages));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the card itself
   }, [spec, busy]);
-
-  // The token line: balance + tier (grants the welcome tokens on first sight).
-  useEffect(() => {
-    let live = true;
-    void ctx.api.tokens?.().then((v) => live && v && setTokens(v));
-    return () => {
-      live = false;
-    };
-  }, [ctx.api]);
 
   // Opened from /projects/new: carry on with the first message, once.
   useEffect(() => {
@@ -295,7 +244,6 @@ export function IdeaStep({
 
         {/* The chat: the side column on desktop (sticky), under the understanding on phones. */}
         <div className="min-w-0 space-y-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1" data-testid="studio-idea-chat">
-          <TokenLine tokens={tokens} pending={busy} />
           <div
             ref={logRef}
             role="log"
@@ -323,19 +271,6 @@ export function IdeaStep({
                 {m.changed && <UpdatedChip changed={m.changed} />}
               </div>
             ))}
-            {tierNotice && (
-              <p
-                className="flex items-start gap-2 rounded-xl bg-white/80 px-3 py-2 text-xs font-semibold text-heading shadow-neu-sm motion-safe:animate-rise"
-                role="status"
-                data-testid="studio-tier-notice"
-              >
-                <TrendingUp className={cn("mt-px h-4 w-4 shrink-0", tierNotice.dir === "down" && "-scale-y-100")} style={{ color: accent.ink }} aria-hidden />
-                {t(tierNotice.dir === "up" ? "tokens.tierUp" : "tokens.tierDown", {
-                  tier: t(`tiers.${tierNotice.tier}`),
-                  m: String(tierNotice.m),
-                })}
-              </p>
-            )}
             {busy && (
               <div className="flex justify-start" data-testid="studio-typing">
                 <span className="inline-flex items-center gap-2 rounded-2xl rounded-es-md bg-surface px-3.5 py-3 shadow-neu-sm">
@@ -402,14 +337,6 @@ export function IdeaStep({
           {!consented && (
             <ChatConsent destination={destination} checked={ticked} onChange={setTicked} disabled={busy} id="studio-consent" />
           )}
-          {outOfTokens && (
-            <Problem>
-              {t("tokens.empty")}{" "}
-              <Link href="/tokens" className="font-semibold underline underline-offset-2">
-                {t("tokens.contact")}
-              </Link>
-            </Problem>
-          )}
           {problem && <Problem>{problem}</Problem>}
         </div>
 
@@ -445,63 +372,10 @@ export function IdeaStep({
           )}
         </div>
       </div>
-      <TierCheckpoint ask={paused?.ask ?? null} onApprove={approvePaused} onKeep={keepPaused} />
     </StepFrame>
   );
 }
 
-/**
- * "Ideation tokens: 4" + the tier rule. Hidden before 0088 runs.
- * F-023: the number is only ever what the SERVER last said. While a turn is in flight it stays
- * as it was (never an optimistic deduction, never a red 0 + "Get tokens" for the 25-100 s an
- * AI turn takes); an unknown balance shows "…" instead of falling back to 0.
- */
-function TokenLine({ tokens, pending }: { tokens: TokenInfo | null; pending: boolean }) {
-  const t = useTranslations("Studio");
-  const locale = useLocale();
-  if (!tokens) return null;
-  const known = tokens.balance !== null;
-  const low = !tokens.admin && !pending && known && (tokens.balance ?? 0) <= 1;
-  return (
-    <div
-      className="space-y-1 rounded-2xl bg-panel px-3.5 py-2.5 shadow-neu-sm"
-      data-testid="studio-tokens"
-      data-balance={tokens.balance ?? ""}
-      aria-busy={pending}
-    >
-      <p className="flex items-center gap-2 text-sm font-bold text-heading">
-        <Coins className="h-4 w-4 shrink-0" style={{ color: accent.ink }} strokeWidth={2} aria-hidden />
-        <span className={cn(low && "text-destructive")}>
-          {tokens.admin ? t("tokens.admin") : known ? t("tokens.balance", { n: String(tokens.balance) }) : "…"}
-        </span>
-        {!tokens.admin && (
-          <Link href="/tokens" className="ms-auto text-xs font-semibold text-cobalt underline-offset-2 hover:underline" data-testid="studio-get-tokens">
-            {t("tokens.get")}
-          </Link>
-        )}
-      </p>
-      {tokens.passUntil && (
-        <p className="text-[11px] font-semibold text-heading" data-testid="studio-pass">
-          {t("tokens.pass", {
-            date: new Intl.DateTimeFormat(intlTag(asLocale(locale)), { day: "numeric", month: "short" }).format(
-              new Date(tokens.passUntil),
-            ),
-          })}
-        </p>
-      )}
-      {/*
-        One line of rule, one of explanation, both priced from lib/billing/config.ts:
-        the amounts are never written into the copy, so changing the tier costs or
-        ending the launch discount needs no message edit. F-008 asks for this
-        sentence in three places; this is the Studio one.
-      */}
-      <p className="text-[11px] leading-snug text-mutedtext">{t("tokens.rule", tokenCopyParams())}</p>
-      <p className="text-[11px] leading-snug text-mutedtext" data-testid="studio-tokens-explain">
-        {t("tokens.explain", tokenCopyParams())}
-      </p>
-    </div>
-  );
-}
 
 /** "Card updated: Now solar powered · 6 joints" — only after a turn that really changed the card. */
 function UpdatedChip({ changed }: { changed: string[] }) {

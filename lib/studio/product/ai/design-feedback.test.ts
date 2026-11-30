@@ -2,7 +2,7 @@
 // three, so it (and the regeneration number) must be part of the cache key, or the same
 // three designs come back byte-identical.
 
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { fakeModel } from "../../ai/fake-model";
 import { Lru } from "../../cache";
@@ -13,6 +13,15 @@ import { GOLDEN_IDEAS, goldenParts } from "../__fixtures__/golden";
 import { addDesigns, applyRegen } from "../store";
 import { cleanFeedback, designKey, FEEDBACK_LIMIT, pickArchetypes, runProductDesign } from "./design";
 import { designerPrompt } from "./prompt";
+import { IDEA_CHARGING } from "../../tiers";
+// Ideation-token charging is switched off in production (lib/studio/tiers.ts,
+// 2026-12-01). The rules are kept, so this file runs them with the switch on.
+beforeAll(() => {
+  IDEA_CHARGING.enabled = true;
+});
+afterAll(() => {
+  IDEA_CHARGING.enabled = false;
+});
 
 const g = GOLDEN_IDEAS[0];
 const parts = goldenParts(g);

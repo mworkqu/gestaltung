@@ -23,7 +23,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Coins, Layers, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { Layers, Loader2, RefreshCw, Sparkles } from "lucide-react";
 
 import { AccessNote } from "@/components/credits/access-note";
 import { cadSessionCharge } from "@/lib/credits/cad-cost";
@@ -32,8 +32,6 @@ import { ProductViewer, ProductViewerLoading, preloadProductViewer } from "@/com
 import type { ViewerApi } from "@/components/studio/viewer/types";
 import { track } from "@/lib/analytics";
 import { creditsChanged, useCanUse } from "@/lib/credits/client/use-credits";
-import type { TokenInfo } from "@/lib/studio/client/api";
-import { regenCost } from "@/lib/studio/tiers";
 import { Link } from "@/i18n/navigation";
 import { STEP_ACCENT } from "@/lib/studio/palette";
 import { FINISHES, type Finish, type StudioDoc, type StudioProduct } from "@/lib/studio/schema";
@@ -81,7 +79,6 @@ export function EnclosureProduct({
   const [explode, setExplode] = useState(0);
   const viewer = useRef<ViewerApi | null>(null);
   const [feedback, setFeedback] = useState("");
-  const [tokens, setTokens] = useState<TokenInfo | null>(null);
 
   const product = doc.product;
   const unlockedId = product?.unlockedId ?? null;
@@ -91,19 +88,9 @@ export function EnclosureProduct({
   const running = previews.phase === "running" || previews.phase === "idle";
   const finish = (doc.answers?.[PRODUCT_FINISH_KEY] as Finish | undefined) ?? null;
 
-  // The token line beside the regenerate button: read on arrival and again after every run
-  // (a charged regeneration changes it; "no tokens" too).
-  const tokensApi = ctx.api.tokens;
-  const phaseNow = previews.phase;
-  useEffect(() => {
-    if (phaseNow === "running") return;
-    let live = true;
-    void tokensApi?.().then((v) => live && v && setTokens(v));
-    return () => {
-      live = false;
-    };
-  }, [tokensApi, phaseNow]);
-  const regenPrice = regenCost(previews.regens, doc.spec);
+  // 2026-12-01: no balance line. The first new set is included; more designs come
+  // with the paid project report (the server answers "report_needed").
+  const reportHref = ctx.api.mode === "mock" ? "/e2e-fixtures/idea-summary?view=offer" : `/projects/${ctx.projectId}/report`;
 
   async function regenerate() {
     previews.tryAnother(feedback);
@@ -359,31 +346,17 @@ export function EnclosureProduct({
               onClick={() => void regenerate()}
               disabled={running || busy || limit}
               data-testid="studio-try-another"
-              data-cost={regenPrice}
             >
               <RefreshCw className={cn("h-4 w-4", running && "motion-safe:animate-spin")} strokeWidth={1.75} aria-hidden />
-              {regenPrice > 0 ? t("product.regenCost", { n: regenPrice }) : t("product.regenFree")}
+              {t("product.regenFree")}
             </button>
-            {tokens && (
-              <p className="inline-flex items-center gap-2 text-sm font-bold text-heading" data-testid="studio-product-tokens" data-balance={tokens.balance ?? ""}>
-                <Coins className="h-4 w-4 shrink-0" style={{ color: accent.ink }} strokeWidth={2} aria-hidden />
-                <span className={cn(!tokens.admin && (tokens.balance ?? 0) < regenPrice && "text-destructive")}>
-                  {tokens.admin ? t("tokens.admin") : t("tokens.balance", { n: String(tokens.balance ?? 0) })}
-                </span>
-                {!tokens.admin && (
-                  <Link href="/tokens" className="text-xs font-semibold text-cobalt underline-offset-2 hover:underline" data-testid="studio-get-tokens">
-                    {t("tokens.get")}
-                  </Link>
-                )}
-              </p>
-            )}
           </div>
           <p className="text-xs text-mutedtext">{t("product.regenNote")}</p>
           {previews.phase === "no_tokens" && (
             <Problem>
-              {t("tokens.empty")}{" "}
-              <Link href="/tokens" className="font-semibold underline underline-offset-2">
-                {t("tokens.contact")}
+              {t("product.regenNeedsReport")}{" "}
+              <Link href={reportHref} className="font-semibold underline underline-offset-2" data-testid="studio-regen-report">
+                {t("product.seeReport")}
               </Link>
             </Problem>
           )}

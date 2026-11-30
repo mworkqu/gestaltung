@@ -3,11 +3,20 @@
 // with the exact cost, approval charges exactly that, and a replayed approval
 // charges nothing. Mocked Supabase + Gemini; no network, no database.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clampSpec, type ProductSpec } from "@/lib/studio/schema";
 import { ideaKey } from "@/lib/studio/identity";
 import { fakeSupabase, type FakeDb } from "./fake-supabase";
+import { IDEA_CHARGING } from "@/lib/studio/tiers";
+// Ideation-token charging is switched off in production (lib/studio/tiers.ts,
+// 2026-12-01). The rules are kept, so this file runs them with the switch on.
+beforeAll(() => {
+  IDEA_CHARGING.enabled = true;
+});
+afterAll(() => {
+  IDEA_CHARGING.enabled = false;
+});
 
 type Fake = ReturnType<typeof fakeSupabase>;
 const state: { main: Fake; answers: unknown[]; claimed: Set<string> } = {

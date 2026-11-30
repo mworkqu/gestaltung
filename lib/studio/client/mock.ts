@@ -207,7 +207,7 @@ const CHECKPOINTS: { re: RegExp; tier: "maker" | "engineer"; level: 2 | 3; token
 
 export function mockStudioApi(projectId = "00000000-0000-4000-8000-000000000000"): StudioApi {
   // 10 tokens: enough for the 7-token jump, not for the 14-token one. Only an approved checkpoint spends any.
-  let balance = 10;
+  const balance = 10;
   let tier: TierId = "explorer";
   const tokenState = (): TokenInfo => {
     const t = tierById(tier);
@@ -223,31 +223,12 @@ export function mockStudioApi(projectId = "00000000-0000-4000-8000-000000000000"
     async save(_doc, version) {
       return { ok: true, version: version + 1 };
     },
-    async spec({ messages, locale, idea, current, approveTier }) {
+    async spec({ messages, locale, idea, current }) {
       await wait(250);
-      // The tier checkpoint, scripted for the e2e: "custom pcb" moves the card to Makers (7),
-      // "turnkey" to Engineers (14 — more than the 5 welcome tokens, so the modal has no
-      // approve button). Nothing is charged until the same turn comes back with approveTier.
+      // "custom pcb" / "turnkey" still grow the card to a larger build; nothing is asked
+      // or charged for it (ideation charging is off, lib/studio/tiers.ts).
       const lastUser = [...messages].reverse().find((m) => m.role === "user")?.text ?? "";
       const jump = current ? CHECKPOINTS.find((c) => c.re.test(lastUser)) : undefined;
-      if (jump && approveTier !== jump.tier) {
-        return {
-          ok: true,
-          data: {
-            needsApproval: {
-              kind: "escalation",
-              fromTier: "explorer",
-              fromLevel: 1,
-              tier: jump.tier,
-              level: jump.level,
-              tokens: jump.tokens,
-              balance,
-              reasons: jump.reasons,
-            },
-            tokens: tokenState(),
-          },
-        };
-      }
       // The same deterministic guards as the server (lib/studio/ai/spec.ts), so the e2e
       // sees the real vague-idea question, function words and placement.
       const turn = { idea, messages: forModel(messages), locale };
@@ -262,8 +243,6 @@ export function mockStudioApi(projectId = "00000000-0000-4000-8000-000000000000"
         if (ASKS.test(last)) return { ok: true, data: { reply: MOCK_REPLY[locale].answer, changed: [] } };
         let next = guardSpec(current, turn).spec;
         if (jump) {
-          // Approved: spend exactly the quote, as the server does, and apply the change.
-          balance -= jump.tokens;
           tier = jump.tier;
           next = { ...next, features: [...next.features, jump.tier === "maker" ? "Custom PCB" : "Turnkey build"].slice(0, 8) };
         }

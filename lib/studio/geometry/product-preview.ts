@@ -176,6 +176,7 @@ export async function runProductPreview(input: ProductPreviewInput, emit: (e: Pr
   });
   if (r.status === 429 || r.data.error === "guest_limit") return { designs: [], error: "guest_limit", ms: ms() };
   if (r.status === 401 || r.data.error === "sign_in") return { designs: [], error: "sign_in", ms: ms() };
+  // 402: "report_needed" since 2026-12-01 (more designs come with the paid report); "no_tokens" before.
   if (r.status === 402 || r.data.error === "no_tokens") return { designs: [], error: "no_tokens", ms: ms() };
   const regens = typeof r.data.regens === "number" ? r.data.regens : undefined;
   const raw = Array.isArray(r.data.designs) ? (r.data.designs as unknown[]).filter(isObj) : [];

@@ -1,9 +1,12 @@
 "use client";
 
-// Why an AI step is blocked, with the way out: sign in, or buy credits.
-// There is no card payment yet (owner, 2026-10-09): credits are paid by bank
-// transfer or in person, so the way out is a WhatsApp message (prefilled with
-// the project name) plus the "How credits work" link to /pricing#credits.
+// Why an AI step is blocked, with the way out.
+//   sign_in     sign in and come back to this step.
+//   no_credits  2026-12-01: nothing is sold per drawing any more. The wiring
+//               comes with the project's paid report (`reportHref`), so the way
+//               out is that page. The case design is opened by our team for
+//               now, so the way out is a WhatsApp message with the project name.
+// (The reason code is still "no_credits": it is what the database answers.)
 
 import { MessageCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -13,8 +16,6 @@ import { AuthReturnLink } from "@/components/auth/auth-return-link";
 import { Warn } from "@/components/prototyping/ui";
 import { useContactPhone } from "@/components/contact-phone-provider";
 import { CREDIT_QAR } from "@/lib/credits/constants";
-import { formatQar } from "@/lib/pricing/plans";
-import { usePriceQuote } from "@/lib/pricing/client/use-price-quote";
 
 const linkCls = "inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-cobalt hover:text-cobalt-hover";
 
@@ -22,16 +23,17 @@ export function AccessNote({
   reason,
   step,
   projectName,
+  reportHref,
 }: {
   reason: string | null | undefined;
   step: "wiring" | "cad";
-  /** Prefills the WhatsApp message ("…buy credits for project {name}"). */
+  /** Prefills the WhatsApp message with the project name. */
   projectName?: string | null;
+  /** The project's report page; without it the note offers WhatsApp only. */
+  reportHref?: string | null;
 }) {
   const t = useTranslations("Credits");
   const phone = useContactPhone();
-  // Price experiment (display only): the invited price when this person has one, else the listed price.
-  const invited = usePriceQuote();
   if (reason === "sign_in")
     return (
       <Warn
@@ -49,23 +51,21 @@ export function AccessNote({
   if (reason === "no_credits") {
     const name = projectName?.trim();
     const text = name ? t("buyWhatsappText", { name }) : t("buyWhatsappTextNoName");
+    const toReport = step === "wiring" && reportHref;
     return (
       <Warn blocking={false}>
         <span className="block font-semibold">{t(step === "wiring" ? "blockedNoWiring" : "blockedNoCad")}</span>
-        <span className="mt-0.5 block">{t("buyCreditsText", { price: invited !== null ? formatQar(invited) : CREDIT_QAR })}</span>
         <span className="mt-1 flex flex-wrap items-center gap-x-4">
-          <a
-            href={`${phone.whatsappUrl}?text=${encodeURIComponent(text)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={linkCls}
-          >
-            <MessageCircle className="h-3.5 w-3.5" aria-hidden />
-            {t("buyCreditsCta")}
-          </a>
-          <Link href="/pricing#credits" className={linkCls}>
-            {t("howCreditsLink")}
-          </Link>
+          {toReport ? (
+            <Link href={toReport} className={linkCls} data-testid="access-note-report">
+              {t("seeReportLink")}
+            </Link>
+          ) : (
+            <a href={`${phone.whatsappUrl}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className={linkCls}>
+              <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+              {t("buyCreditsCta")}
+            </a>
+          )}
         </span>
       </Warn>
     );
