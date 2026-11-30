@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  buildClassOf, classFor, CLASS_PLAN, fadedReasonKey, inferBuildClass, isFadedStep, needsController,
+  buildClassOf, classFor, CLASS_PLAN, fadedReasonKey, hasElectronics, inferBuildClass, isFadedStep, needsController,
 } from "./build-class";
 import type { ProductSpec, Understanding } from "./schema";
 
@@ -201,5 +201,35 @@ describe("faded steps", () => {
     expect(fadedReasonKey(spec({ buildClass: "cad" }), "wiring")).toBe("fadedCad");
     expect(fadedReasonKey(spec({ buildClass: "logic" }), "wiring")).toBeNull();
     expect(fadedReasonKey(spec(), "code")).toBeNull();
+  });
+});
+
+describe("hasElectronics", () => {
+  it('inputs: ["none"] is not an input', () => {
+    // "none" is a member of the inputs enum meaning the opposite of an input.
+    // Counting it made every print-only card look electrical, so the safety net
+    // never inferred "cad" for one (owner's card, project 680f1340).
+    expect(hasElectronics(spec({ inputs: ["none"] }))).toBe(false);
+    expect(hasElectronics(spec({ inputs: ["none", "button"] }))).toBe(true);
+  });
+
+  it("anything the build drives or senses counts", () => {
+    expect(hasElectronics(spec())).toBe(false);
+    expect(hasElectronics(spec({ outputs: ["led"] }))).toBe(true);
+    expect(hasElectronics(spec({ understanding: understanding({ sensors: [{ name: "DHT22", count: 1 }] }) }))).toBe(true);
+    expect(hasElectronics(spec({ understanding: understanding({ outputs: [{ name: "LED", count: 1 }] }) }))).toBe(true);
+    expect(hasElectronics(spec({ actuators: [{ kind: "servo", count: 1, load: "light" }] }))).toBe(true);
+  });
+
+  it('a card that says "3D model" with nothing electrical on it infers cad', () => {
+    const s = spec({
+      name: "Image 3D Model",
+      oneLine: "A 3D printed desktop model based on your reference image.",
+      inputs: ["none"],
+      understanding: understanding({ goal: "Convert an image into a 3D desktop model." }),
+    });
+    expect(inferBuildClass(s)).toBe("cad");
+    // The same words on a card that drives an LED are still an mcu build.
+    expect(inferBuildClass({ ...s, outputs: ["led"] })).toBeNull();
   });
 });

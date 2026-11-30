@@ -92,7 +92,7 @@ const LOGIC_RE =
   /\b(74(?:ls|hct?|f|s)?[0-9]{2,3}|cd4[0-9]{3}|logic gates?|gate ics?|and gate|or gate|not gate|nand|nor gate|xor|truth table|de ?morgan|boolean (?:algebra|expression|logic)|combinational|flip-?flop)\b|(بوابات? منطقية|جدول الحقيقة|دي ?مورغان)/i;
 /** The deliverable is a printed / modelled part, not a circuit. */
 const CAD_RE =
-  /\b(3d ?print|printed part|stl|cad model|enclosure only|case only|bracket|mount|holder|jig|fixture|figurine|keychain|model only|no electronics|no circuit)\b|(طباعة ثلاثية|مجسم|حامل|قالب)/i;
+  /\b(3d ?print|3d ?model|printed part|stl|cad model|enclosure only|case only|bracket|mount|holder|jig|fixture|figurine|keychain|model only|no electronics|no circuit)\b|(طباعة ثلاثية|مجسم|حامل|قالب)/i;
 
 /** Every word on the card that could name the build's shape. */
 function textOf(spec: ProductSpec): string {
@@ -124,6 +124,29 @@ function hasScreen(spec: ProductSpec): boolean {
 }
 
 /**
+ * Is there anything electrical on this card at all? A build that drives or
+ * senses anything — a sensor, an LED, a buzzer, a button, a servo — is
+ * electronics whatever it is called: "Phone holder with status LED" reads like
+ * a print-only job and is emphatically not one.
+ *
+ * "none" is a real member of the inputs enum (lib/studio/schema-enums.ts) and
+ * means the OPPOSITE of an input, so it must not count. A print-only card
+ * arrives as inputs: ["none"], and counting that one entry made every such card
+ * look electrical.
+ */
+export function hasElectronics(spec: ProductSpec): boolean {
+  const u = spec.understanding;
+  return (
+    (u?.sensors.length ?? 0) > 0 ||
+    (u?.outputs.length ?? 0) > 0 ||
+    (u?.actuators.length ?? 0) > 0 ||
+    (spec.actuators?.length ?? 0) > 0 ||
+    spec.outputs.length > 0 ||
+    spec.inputs.some((i) => i !== "none")
+  );
+}
+
+/**
  * The class the card's own words imply, or null when nothing says. Never
  * overrides a class the agent (or the user) already set — see classFor().
  */
@@ -150,12 +173,7 @@ export function inferBuildClass(spec: ProductSpec): BuildClass | null {
   // buzzer, a button — is electronics whatever it is called: "Phone holder with
   // status LED" matches /holder/ but is emphatically not a print-only job. So
   // the build must be electrically empty, not merely sensor-free.
-  const electrical =
-    (spec.understanding?.sensors.length ?? 0) > 0 ||
-    (spec.understanding?.outputs.length ?? 0) > 0 ||
-    spec.outputs.length > 0 ||
-    spec.inputs.length > 0;
-  if (electrical) return null;
+  if (hasElectronics(spec)) return null;
 
   if (NO_MCU_RE.test(text) || CAD_RE.test(text)) return "cad";
   return null;
