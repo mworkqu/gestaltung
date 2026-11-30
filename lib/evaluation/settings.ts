@@ -12,6 +12,8 @@
  */
 
 export const EVALUATION_SETTINGS_KEY = "evaluation";
+/** The owner's expected totals live in their own row, hidden from customers by the read policy (migration 0117). */
+export const EVALUATION_INTERNAL_KEY = "evaluation_internal";
 
 /** No paid report may cost less than this, whatever the stored row says. */
 export const MIN_REPORT_QAR = 10;
@@ -59,12 +61,17 @@ function band(v: unknown, fallback: ExpectedBand): ExpectedBand {
   return { min, max };
 }
 
-/** Settings from the stored jsonb: defaults filled in, every price clamped to the QAR 10 floor. */
-export function readEvaluationSettings(value: unknown): EvaluationSettings {
+/**
+ * Settings from the stored jsonb: defaults filled in, every price clamped to the
+ * QAR 10 floor. `internal` is the hidden row; without it the expected amounts
+ * are the defaults (or what an older single row carried).
+ */
+export function readEvaluationSettings(value: unknown, internal?: unknown): EvaluationSettings {
   const v = obj(value);
   const d = DEFAULT_EVALUATION_SETTINGS;
   const report = obj(v.report_qar);
-  const expected = obj(v.expected_qar);
+  const hidden = obj(obj(internal).expected_qar);
+  const expected = Object.keys(hidden).length > 0 ? hidden : obj(v.expected_qar);
   const price = (x: unknown, fallback: number) => num(x, fallback, MIN_REPORT_QAR, 100_000);
 
   return {

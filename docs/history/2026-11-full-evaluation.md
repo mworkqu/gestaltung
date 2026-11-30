@@ -27,3 +27,29 @@ Owner decisions: `docs/DECISIONS.md` ("Idea to product", 2026-11-30).
 - Removing credits, tokens, the Maker Pass and the plans from the old pages. The Studio steps after the idea still charge the old way.
 - "Make my file" sends a project request to the engineer; it does not price a print at once yet.
 - The idea summary needs a WhatsApp number; e-mail alone is not enough because `inquiries.phone` is NOT NULL.
+
+# Round 2: the paid report (2026-12-01)
+
+Same branch. Migration `0117_project_report.sql` is written and **NOT RUN** (see `docs/MIGRATIONS.md`).
+
+| Piece | Where |
+|---|---|
+| Cost ladder (pure) | `lib/evaluation/ladder.ts` |
+| Estimate engine (pure) | `lib/evaluation/learn.ts` |
+| Paid? / open payment / create payment / report data / owner notice | `lib/evaluation/report-server.ts`, `lib/evaluation/paid.ts` |
+| Pay route | `POST /api/billing/report` (then the existing `/api/billing/proof`) |
+| Pay step and the report page | `components/intake/report-pay.tsx`, `full-report.tsx`, `app/[locale]/projects/[id]/report` |
+| Paid report covers the circuit | `lib/credits/server.ts`, `lib/credits/client/use-credits.ts` |
+| Owner report on payment (lead source `report_paid`) | `lib/intake/owner-report.ts`, `app/api/billing/proof/route.ts` |
+| Report price against an order | `components/admin/report-credit.tsx` on the admin order page |
+| Estimates and confirmed prices | `components/admin/estimates-panel.tsx` on `/dashboard/payments` |
+| Hidden expected totals | `store_settings.evaluation_internal`, read with the service key (`lib/intake/server.ts`, `lib/leads/save.ts`) |
+
+## Not in round 2
+
+- Card payment (the owner's provider is not ready).
+- The case step for a paid report: it still follows the old rules inside `cad_begin`.
+- The idea chat still asks for the old upfront amount on a larger build, before the summary. Round 3.
+- Estimates for CNC, laser and parts the store does not sell: no stored rule or price exists to compute them from. The engine and the table accept those kinds once a rule exists.
+- The owner's cost and margin next to each ladder line in the owner report.
+- An owner notice when a payment is approved by hand in the dashboard (only the automatic approval sends it).

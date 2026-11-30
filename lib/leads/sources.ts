@@ -60,6 +60,14 @@ export const SOURCES: Record<string, LeadSourceDef> = {
     subject: (n) => `New idea — ${n}`,
     fallbackMessage: "Idea summary requested.",
   },
+  // A customer paid for the full report (lib/evaluation/report-server.ts). The
+  // server writes this lead itself; the message is the owner report with the
+  // cost ladder (lib/intake/owner-report.ts).
+  report_paid: {
+    label: "Report paid",
+    subject: (n) => `Report paid — ${n}`,
+    fallbackMessage: "Report paid.",
+  },
   // A project sent from the client's own AI chat through the MCP server
   // (lib/plugin/server). The server writes this lead itself; the subject names
   // the chat app, see pluginProjectSubject.

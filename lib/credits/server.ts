@@ -18,6 +18,12 @@
 // answer uncharged, as for any failed spend). Before 0102 runs it falls back
 // to spend_credit on the caller's session.
 //
+// Paid report (owner, 2026-11-30, migration 0117): a project whose full report
+// is paid gets its circuit as part of that report — canUse("wiring") allows it
+// and spend("wiring") takes no credit. Signed-in users only (the database
+// still answers sign_in first); the case (cad) is not covered here, its rules
+// run inside cad_begin.
+//
 // CAD code (0102 §3, audit G-C1): setCadCode() stores a generation's code
 // through cad_set_code_for on the service client (the browser can no longer
 // call cad_set_code, so it cannot store fake code and let cad_deliver mint a
@@ -31,6 +37,7 @@ import type { DbClient, Json } from "@/lib/supabase/db";
 import { createServiceClient } from "@/lib/supabase/service";
 import { noFreeCircuit, type AiStep, type CanUse, type RawCanUse } from "./constants";
 import { isMissingFunction } from "@/lib/supabase/errors";
+import { reportPaid } from "@/lib/evaluation/paid";
 
 type RpcError = { code?: string; message?: string } | null;
 
@@ -48,7 +55,11 @@ export async function canUse(supabase: DbClient, step: AiStep, projectId: string
     console.error("[credits] credit_can_use failed:", error.message);
     return { allowed: false, reason: "not_ready", cost: null, role: "anonymous" };
   }
-  return noFreeCircuit(data as RawCanUse);
+  const access = noFreeCircuit(data as RawCanUse);
+  if (step === "wiring" && access.role === "user" && access.cost !== "none" && (await reportPaid(supabase, projectId))) {
+    return { ...access, allowed: true, reason: null, cost: "none" };
+  }
+  return access;
 }
 
 export type SpendResult =
@@ -61,6 +72,8 @@ export type SpendResult =
  * session (only used before 0102 runs).
  */
 export async function spend(supabase: DbClient, userId: string, step: "wiring" | "cad", projectId: string): Promise<SpendResult> {
+  // Part of a paid report: nothing to take.
+  if (step === "wiring" && (await reportPaid(supabase, projectId))) return { ok: true, charged: false, cost: "none", balance: null };
   const first = await spendOnce(supabase, userId, step, projectId);
   // Before 0052: spend_credit marks the project's first circuit as used
   // (free_wiring_used) without charging and answers cost "free". The flag is

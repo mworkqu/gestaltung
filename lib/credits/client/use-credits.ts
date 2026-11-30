@@ -18,6 +18,7 @@ import type { User } from "@supabase/supabase-js";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { createSharedLoader } from "@/lib/dedupe";
+import { reportPaid } from "@/lib/evaluation/paid";
 import { loadSupabase } from "@/lib/supabase/lazy";
 import { CREDITS_CHANGED, noFreeCircuit, type AiStep, type CanUse, type CreditSummary, type RawCanUse } from "../constants";
 
@@ -87,7 +88,12 @@ export function useCanUse(step: AiStep, projectId: string | null): CanUse | null
     const load = async () => {
       const { data, error } = await (await loadSupabase()).rpc("credit_can_use", { p_step: step, p_project: projectId });
       // noFreeCircuit: before 0052 the DB still calls a first circuit "free".
-      if (alive) setState(error ? null : noFreeCircuit(data as RawCanUse));
+      let next = error ? null : noFreeCircuit(data as RawCanUse);
+      // A paid report covers the circuit (lib/credits/server.ts applies the same rule).
+      if (next && step === "wiring" && next.role === "user" && next.cost !== "none" && (await reportPaid(await loadSupabase(), projectId))) {
+        next = { ...next, allowed: true, reason: null, cost: "none" };
+      }
+      if (alive) setState(next);
     };
     void load();
     const on = () => void load();

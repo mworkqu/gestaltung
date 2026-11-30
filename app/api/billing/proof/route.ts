@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { submitProof } from "@/lib/billing/server";
+import { notifyReportPaid } from "@/lib/evaluation/report-server";
+import { asLocale } from "@/lib/locale";
 import { requireAccount } from "@/lib/auth/guards";
 import { jsonError, jsonOk } from "@/lib/http";
 
@@ -26,6 +28,11 @@ export async function POST(request: Request) {
   if (!r.ok) {
     const status = { not_found: 404, not_open: 409, bad_file: 400, not_configured: 503, failed: 500 }[r.error];
     return Response.json({ error: r.error }, { status });
+  }
+  // A paid project report: the owner gets its cost ladder (no-op for any other payment).
+  if (r.status === "approved") {
+    const locale = asLocale(request.headers.get("referer")?.match(/\/(en|ar)(\/|$)/)?.[1]);
+    await notifyReportPaid(supabase, user, new URL(request.url).origin, parsed.data.paymentId, locale);
   }
   return jsonOk({ status: r.status, reasons: r.reasons });
 }

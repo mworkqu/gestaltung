@@ -9,9 +9,10 @@ import { formatQar } from "@/lib/format/money";
 const INCLUDED = ["look", "parts", "wiring", "code", "case", "cost", "open"] as const;
 
 // What the paid full report holds and what it costs, shown before anything is
-// charged. Paying is the next round (migration NOT RUN yet), so until it is set
-// up this page says so plainly and points at WhatsApp — the same "not set up
-// yet" behaviour the repo uses for every feature waiting on a migration.
+// charged. `pay` renders the pay step around `fallback` — the "paying is not
+// set up yet" lines with the WhatsApp link, which is what the visitor sees
+// until migration 0117 has run (the same "not set up yet" behaviour the repo
+// uses for every feature waiting on a migration).
 export async function ReportOffer({
   locale,
   name,
@@ -20,6 +21,7 @@ export async function ReportOffer({
   creditDays,
   backHref,
   phone,
+  pay,
 }: {
   locale: string;
   name: string;
@@ -28,9 +30,28 @@ export async function ReportOffer({
   creditDays: number;
   backHref: string;
   phone: ContactPhone;
+  /** The pay step, given the not-set-up fallback to show when paying is not available. */
+  pay?: (fallback: React.ReactNode) => React.ReactNode;
 }) {
   const t = await getTranslations({ locale, namespace: "IdeaSummary" });
   const price = formatQar(priceQar, locale, { decimals: 0 });
+
+  const fallback = (
+    <>
+      <p className="mt-6 max-w-xl text-sm leading-relaxed text-white/80" data-testid="report-pay-not-ready">
+        {t("offerNotReady")}
+      </p>
+      <a
+        href={whatsappLink(phone, t("offerWhatsappText", { name }))}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-4 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-cobalt px-6 py-3 text-sm font-semibold text-white transition hover:bg-cobalt-hover active:scale-[0.98]"
+      >
+        <MessageCircle className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+        {t("offerWhatsappCta")}
+      </a>
+    </>
+  );
 
   return (
     <div className="container max-w-3xl page-stack" data-testid="report-offer-page" data-size={size}>
@@ -63,18 +84,7 @@ export async function ReportOffer({
           {price}
         </p>
         <p className="mt-3 max-w-xl text-base leading-relaxed text-white/80">{t("offerCredit", { days: creditDays })}</p>
-        <p className="mt-6 max-w-xl text-sm leading-relaxed text-white/80" data-testid="report-pay-not-ready">
-          {t("offerNotReady")}
-        </p>
-        <a
-          href={whatsappLink(phone, t("offerWhatsappText", { name }))}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-4 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-cobalt px-6 py-3 text-sm font-semibold text-white transition hover:bg-cobalt-hover active:scale-[0.98]"
-        >
-          <MessageCircle className="h-4 w-4" strokeWidth={1.75} aria-hidden />
-          {t("offerWhatsappCta")}
-        </a>
+        {pay ? pay(fallback) : fallback}
       </section>
     </div>
   );

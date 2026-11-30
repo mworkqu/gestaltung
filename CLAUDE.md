@@ -134,7 +134,7 @@ Full list, run order and rollback notes: `docs/MIGRATIONS.md` ("Pending — cons
 - **0113** (`meeting_bookings` + `store_settings.meetings` + the meeting RPCs): NOT RUN. Chat plugin Phase 2. Run after 0112. Until it runs the meeting tools, the booking card, the manage page and the dashboard page all say "not set up yet"; nothing else changes.
 - **0114** (`meeting_bookings.chat_source` + `book_meeting` gains `p_chat_source`): NOT RUN. Chat plugin Phase 4c, so the owner can tell a Claude booking from a ChatGPT one. Run after 0113.
 - **0115** (`plugin_add_to_cart(jsonb)`): NOT RUN. Chat plugin Phase 4b. One `authenticated`-only function that writes all the cart lines in a single statement; creates no table and changes no row. Until it runs, `add_parts_to_cart` says "not set up yet".
-- Next free number: 0116. New migrations are idempotent, have a rollback note in the header and a PGlite test.
+- Next free number: 0118. New migrations are idempotent, have a rollback note in the header and a PGlite test.
 - The old per-file descriptions that used to be listed here are in `docs/history/CLAUDE-2026-10-pending-migrations-block.md`.
 
 

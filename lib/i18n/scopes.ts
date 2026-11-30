@@ -145,7 +145,8 @@ export const MESSAGE_SCOPES = {
   // Intake + Phone.invalid: the front door on /projects/new (components/intake/intake-door.tsx).
   project: ["Intake", "PartsDashboard", "Phone.invalid", "ProjectCad", "Projects", "Prototyping", "Search", "Turnstile"],
   // /projects/[id]/summary: only the contact gate is a client component.
-  ideaSummary: ["IdeaSummary", "Phone.invalid"],
+  // /projects/[id]/report: the pay button and the Fawran box (FawranCheckout reads "Tokens").
+  ideaSummary: ["IdeaSummary", "Phone.invalid", "Tokens"],
   // Design Studio (P5-13): the flow + what its reused client pieces read
   // (AccessNote, the consent line, PhonePrompt, the guest check dialog).
   studio: [

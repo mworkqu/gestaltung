@@ -39,6 +39,19 @@ describe("readEvaluationSettings", () => {
   });
 });
 
+describe("the hidden expected amounts", () => {
+  it("come from the internal row when there is one", () => {
+    const s = readEvaluationSettings({ report_qar: { build: 30 } }, { expected_qar: { spark: { min: 300, max: 700 } } });
+    expect(s.report_qar.build).toBe(30);
+    expect(s.expected_qar.spark).toEqual({ min: 300, max: 700 });
+    expect(s.expected_qar.lab).toEqual({ min: 5000, max: 10000 });
+  });
+
+  it("are the defaults when the internal row cannot be read", () => {
+    expect(readEvaluationSettings({}, null).expected_qar).toEqual(DEFAULT_EVALUATION_SETTINGS.expected_qar);
+  });
+});
+
 describe("sizes", () => {
   const small = { actuators: [], understanding: { controller: { name: "Arduino Uno" }, sensors: [{ name: "PIR", count: 2 }] } };
   const big = { ...small, understanding: { ...small.understanding, sensors: [{ name: "PIR", count: 5 }] } };

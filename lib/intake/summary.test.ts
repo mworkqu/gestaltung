@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { costLadder } from "@/lib/evaluation/ladder";
+import { DEFAULT_QUOTE_RULE } from "@/lib/studio/request-summary";
+
 import { DEFAULT_EVALUATION_SETTINGS as S } from "@/lib/evaluation/settings";
 import { clampSpec } from "@/lib/studio/schema";
 
@@ -106,5 +109,41 @@ describe("owner report", () => {
     expect(nextAction("build")).toBe("wait_for_payment");
     expect(nextAction("lab")).toBe("review_card");
     expect(nextAction("launch")).toBe("call_launch");
+  });
+});
+
+describe("the owner report for a paid report", () => {
+  const ladder = costLadder({
+    breakdown: {
+      rule: DEFAULT_QUOTE_RULE,
+      printed: [],
+      printedGrams: 120,
+      gramsQar: 84,
+      printQar: 184,
+      components: [
+        { id: "a", name: "Arduino Uno", name_ar: "x", sku: "a", price_qar: 95, quantity: 1 },
+        { id: "b", name: "Water level switch", name_ar: "x", sku: null, price_qar: null, quantity: 2 },
+      ],
+      partsQar: 95,
+      subtotalQar: 279,
+      estimate: null,
+    },
+    caseMeasured: false,
+    assembly: { kind: "assembly", lines: [], total_qar: 180, days: 3, components: 8, connections: 20 },
+    engineerHourQar: 250,
+  });
+
+  it("sets the ladder against the expected total and names what to source", async () => {
+    const { ownerPaidReportText } = await import("./owner-report");
+    const { DEFAULT_EVALUATION_SETTINGS } = await import("@/lib/evaluation/settings");
+    const text = ownerPaidReportText({ projectName: "Plant minder", link: "https://x/en/projects/1/report", size: "spark", paidQar: 10, ladder, settings: DEFAULT_EVALUATION_SETTINGS });
+    expect(text.startsWith("Report paid: Plant minder — https://x/en/projects/1/report")).toBe(true);
+    expect(text).toContain("Size: Spark. Paid: QAR 10.");
+    expect(text).toContain("- Parts in the store: QAR 95");
+    expect(text).toContain("- Printed case: QAR 185 (estimate, confirm it), total so far QAR 280");
+    expect(text).toContain("- Wiring and testing: QAR 180, total so far QAR 460");
+    expect(text).toContain("Highest total shown: QAR 460, BELOW what you expect for this size (QAR 500 to QAR 1000).");
+    expect(text).toContain("Parts to source (1): Water level switch x2");
+    expect(text).toContain("Next: Quote the parts to source");
   });
 });

@@ -11,7 +11,7 @@ import { renderLeadEmail } from "@/lib/email/lead-email";
 import type { QuoteCalc } from "@/lib/studio/request-summary";
 
 import { QUOTE_BUCKET } from "@/lib/design/constants";
-import { EVALUATION_SETTINGS_KEY, readEvaluationSettings } from "@/lib/evaluation/settings";
+import { EVALUATION_INTERNAL_KEY, EVALUATION_SETTINGS_KEY, readEvaluationSettings } from "@/lib/evaluation/settings";
 import { readIntake } from "@/lib/intake/intake";
 import { ownerReportText } from "@/lib/intake/owner-report";
 import { ideaSummary } from "@/lib/intake/summary";
@@ -231,7 +231,9 @@ async function composeIdea(deps: LeadDeps, lead: ParsedLead): Promise<string | n
     if (!data) return null;
     const row = data as { name: string | null; brief: string | null; spec: unknown; studio: unknown };
     const { data: setting } = await supabase.from("store_settings").select("value").eq("key", EVALUATION_SETTINGS_KEY).maybeSingle();
-    const settings = readEvaluationSettings((setting as { value: unknown } | null)?.value);
+    // The expected totals are in their own hidden row (0117): only the service key reads it.
+    const { data: internal } = (await deps.serviceClient()?.from("store_settings").select("value").eq("key", EVALUATION_INTERNAL_KEY).maybeSingle()) ?? { data: null };
+    const settings = readEvaluationSettings((setting as { value: unknown } | null)?.value, (internal as { value: unknown } | null)?.value);
     const intake = readIntake(row.spec);
     return ownerReportText({
       projectName: row.name || "New project",

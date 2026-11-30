@@ -27,12 +27,15 @@ export function FawranCheckout({
   productLabel,
   onClose,
   children,
+  copy,
 }: {
   payment: OpenPayment;
   productLabel: string;
   onClose: () => void;
   /** Extra lines under the title (e.g. a service's price breakdown). */
   children?: React.ReactNode;
+  /** Wording for a payment that is not for tokens (the project report): the upload step, "approved" and "not switched on". */
+  copy?: { step3: string; approved: string; notConfigured: string };
 }) {
   const t = useTranslations("Tokens");
   const router = useRouter();
@@ -63,7 +66,7 @@ export function FawranCheckout({
         body: JSON.stringify({ paymentId: payment.id, path }),
       });
       const body = (await res.json().catch(() => ({}))) as Partial<Result> & { error?: string };
-      if (!res.ok || !body.status) setProblem(body.error === "not_configured" ? t("notConfigured") : t("failed"));
+      if (!res.ok || !body.status) setProblem(body.error === "not_configured" ? (copy?.notConfigured ?? t("notConfigured")) : t("failed"));
       else {
         setResult({ status: body.status, reasons: body.reasons ?? [] });
         router.refresh();
@@ -85,7 +88,7 @@ export function FawranCheckout({
       <ol className="list-decimal space-y-2 ps-5 text-sm leading-relaxed text-body">
         <li>{t("step1", { qar: String(Number(payment.amount_qar)), alias: PAYMENT_DETAILS.fawranAlias })}</li>
         <li>{t("step2", { code: payment.reference_code })}</li>
-        <li>{t("step3")}</li>
+        <li>{copy?.step3 ?? t("step3")}</li>
       </ol>
       <p className="inline-block rounded-xl bg-surface px-4 py-2 font-mono text-lg font-bold tracking-wider text-heading shadow-neu-sm" dir="ltr">
         {payment.reference_code}
@@ -115,7 +118,7 @@ export function FawranCheckout({
       {result?.status === "approved" && (
         <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700" role="status">
           <CheckCircle2 className="h-4 w-4" aria-hidden />
-          {t("approved")}
+          {copy?.approved ?? t("approved")}
         </p>
       )}
       {result?.status === "needs_review" && (

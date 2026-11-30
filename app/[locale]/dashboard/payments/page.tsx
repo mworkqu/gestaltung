@@ -1,3 +1,4 @@
+import { EstimatesPanel } from "@/components/admin/estimates-panel";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Button } from "@/components/ui/button";
@@ -337,6 +338,7 @@ export default async function PaymentsPage({
           </section>
         </>
       )}
+      <EstimatesPanel locale={asLocale(locale)} />
     </div>
   );
 }

@@ -98,6 +98,17 @@ Branch `simplify/full-evaluation`. Map the owner reviewed: https://claude.ai/art
 - **Legal text** still describes credits (terms §3(d), §13). The owner approved drafting new wording in `LEGAL_PAGES_DRAFT.md`; not done yet, and it needs his approval of the exact text.
 - Supersedes, for customers, the 2026-10 build levels / ideation tokens / Maker Pass / monthly plans above. Those systems are still in the code and on the pages until round 3.
 
+### Round 2 (2026-12-01): the paid report
+
+- **Paying**: Fawran screenshot, checked automatically like every other payment (`payments.kind = 'report'`, migration 0117). Paying needs an account; a guest is asked to sign in. Card payment is a later method on the same payment row.
+- **An approved payment is the entitlement.** Nothing is granted and no balance moves; the report page opens while an approved `report` payment exists for the project.
+- **A paid report covers that project's circuit**: `canUse("wiring")` allows it and `spend("wiring")` takes nothing (`lib/credits/server.ts`). The case (cad) is not covered yet: its rules run inside `cad_begin`.
+- **Cost ladder**: parts (store list prices) -> printed case (print rule) -> wiring and testing (assembly rule) -> engineer per hour. A step without stored data shows no number and says the engineer's quote is to come. Delivery is not on the ladder; it is added at checkout.
+- **A part the store does not sell has no estimate**: there is no stored price to compute one from, so it is listed as "we source it, the engineer quotes it".
+- **Report price off the order**: recorded by the owner on the order page (`apply_report_credit`), same customer, inside `order_credit_days`, order worth at least the report price, once. It changes no order total, exactly like the meeting credit.
+- **Estimate engine**: stores each shown estimate and the engineer's confirmed price (`price_estimates`); from 3 confirmed prices of a kind the median ratio corrects new estimates, never by more than half or double. Arithmetic only.
+- **The expected totals per size live in a hidden settings row** (`evaluation_internal`): `store_settings` is readable by anyone, so they could not stay in the public `evaluation` row.
+
 ## Notes
 
 - The pre-audit `CLAUDE.md` still said in its permanent notes that the WhatsApp number was not published yet (env var `NEXT_PUBLIC_WHATSAPP_NUMBER`, falling back to /contact; "owner chose not to publish the number publicly until launch"). D10 (above) is the later, dated decision; the current `CLAUDE.md` keeps that permanent note unchanged.

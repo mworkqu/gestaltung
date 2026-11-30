@@ -70,6 +70,41 @@ describe("canUse (server gate)", () => {
   });
 });
 
+describe("a paid report covers the circuit (migration 0117)", () => {
+  /** The fake client, plus a payments table that says whether this project's report is approved. */
+  function withPayments(answers: Parameters<typeof fakeClient>[0], paid: boolean) {
+    const { client, rpc } = fakeClient(answers);
+    const limit = vi.fn(async () => ({ data: paid ? [{ id: "pay1" }] : [], error: null }));
+    const eq2 = vi.fn(() => ({ limit }));
+    const eq1 = vi.fn(() => ({ eq: eq2 }));
+    const from = vi.fn(() => ({ select: () => ({ eq: eq1 }) }));
+    return { client: Object.assign(client, { from }) as SupabaseClient, rpc, eq1 };
+  }
+  const noCredits: RawCanUse = { allowed: false, reason: "no_credits", cost: "credit", role: "user", balance: 0 };
+
+  it("lets the circuit through with no credits, for that project only", async () => {
+    const paid = withPayments([{ data: noCredits }], true);
+    expect(await canUse(paid.client, "wiring", "p1")).toMatchObject({ allowed: true, reason: null, cost: "none" });
+    expect(paid.eq1).toHaveBeenCalledWith("product", "report:p1");
+
+    const unpaid = withPayments([{ data: noCredits }], false);
+    expect(await canUse(unpaid.client, "wiring", "p1")).toMatchObject({ allowed: false, reason: "no_credits" });
+  });
+
+  it("does not open the case step, and never lets a signed-out visitor in", async () => {
+    const cad = withPayments([{ data: noCredits }], true);
+    expect((await canUse(cad.client, "cad", "p1")).allowed).toBe(false);
+    const anon = withPayments([{ data: { allowed: false, reason: "sign_in", cost: null, role: "anonymous" } }], true);
+    expect(await canUse(anon.client, "wiring", "p1")).toMatchObject({ allowed: false, reason: "sign_in" });
+  });
+
+  it("takes no credit for that circuit", async () => {
+    const paid = withPayments([], true);
+    expect(await spend(paid.client, "u1", "wiring", "p1")).toEqual({ ok: true, charged: false, cost: "none", balance: null });
+    expect(paid.rpc).not.toHaveBeenCalled();
+  });
+});
+
 describe("spend (server)", () => {
   const session = () => fakeClient([]);
   const useService = (answers: Parameters<typeof fakeClient>[0]) => {

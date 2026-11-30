@@ -8,7 +8,7 @@
 
 import type { User } from "@supabase/supabase-js";
 
-import { EVALUATION_SETTINGS_KEY, readEvaluationSettings, type EvaluationSettings } from "@/lib/evaluation/settings";
+import { EVALUATION_INTERNAL_KEY, EVALUATION_SETTINGS_KEY, readEvaluationSettings, type EvaluationSettings } from "@/lib/evaluation/settings";
 import { leadDeps } from "@/lib/leads/deps";
 import { parseLead } from "@/lib/leads/parse";
 import { createLead, leadDelivered } from "@/lib/leads/save";
@@ -16,14 +16,26 @@ import type { Locale } from "@/lib/locale";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { parseStudioDoc } from "@/lib/studio/schema";
 import type { DbClient } from "@/lib/supabase/db";
+import { createServiceClient } from "@/lib/supabase/service";
 
 import { newIntake, readIntake, type Intake } from "./intake";
 import { ideaSummary, type IdeaSummary } from "./summary";
 
+/**
+ * The prices (public row) plus the owner's expected totals (hidden row, read
+ * with the service key — a customer's session cannot see it). Either row
+ * missing: the defaults.
+ */
 export async function evaluationSettings(db: DbClient): Promise<EvaluationSettings> {
   try {
-    const { data } = await db.from("store_settings").select("value").eq("key", EVALUATION_SETTINGS_KEY).maybeSingle();
-    return readEvaluationSettings((data as { value: unknown } | null)?.value);
+    const value = (key: string, client: DbClient) =>
+      client.from("store_settings").select("value").eq("key", key).maybeSingle().then((r) => (r.data as { value: unknown } | null)?.value);
+    const service = createServiceClient();
+    const [prices, internal] = await Promise.all([
+      value(EVALUATION_SETTINGS_KEY, db),
+      service ? value(EVALUATION_INTERNAL_KEY, service) : null,
+    ]);
+    return readEvaluationSettings(prices, internal);
   } catch {
     return readEvaluationSettings(null);
   }

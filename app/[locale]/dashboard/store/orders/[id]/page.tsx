@@ -17,6 +17,7 @@ import { normaliseOrderStatus } from "@/lib/orders/status";
 import { promiseState } from "@/lib/orders/admin-rules";
 import { supplierAdminHref, suppliersOfOrder } from "@/lib/orders/line-suppliers";
 import { MeetingCredit } from "@/components/admin/meeting-credit";
+import { ReportCredit } from "@/components/admin/report-credit";
 import { loadOrderLines } from "@/lib/admin/order-lines";
 import { qatarToday } from "@/lib/occasions";
 import { arabicCountForm } from "@/lib/text/count";
@@ -396,6 +397,9 @@ export default async function OrderDetailPage({
             {/* QAR 150 off when this customer paid for a meeting in the last 30
                 days (0113). Recording only — no total changes here. */}
             <MeetingCredit order={order} locale={asLocale(locale)} />
+            {/* The price of a paid project report, off an order placed within
+                the window after it (0117). Recording only, like the meeting credit. */}
+            <ReportCredit order={order} locale={asLocale(locale)} />
           </div>
         </aside>
       </div>

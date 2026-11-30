@@ -114,4 +114,72 @@ for (const locale of LOCALES) {
       await expectNoHorizontalOverflow(page);
     });
   });
+
+  test.describe(`paid report [${locale}]`, () => {
+    const pay = `/${locale}/e2e-fixtures/idea-summary?view=pay`;
+    const payButton = (page: import("@playwright/test").Page) => page.getByTestId("report-pay");
+    const answer = (page: import("@playwright/test").Page, status: number, body: unknown) =>
+      page.route("**/api/billing/report", (route) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }));
+    // The button works only once the page is interactive.
+    const press = async (page: import("@playwright/test").Page, result: string) => {
+      await expect(async () => {
+        await payButton(page).click({ timeout: 1000 });
+        await expect(page.getByTestId(result)).toBeVisible({ timeout: 2000 });
+      }).toPass({ timeout: 15_000 });
+    };
+
+    test("paying opens the Fawran step with the amount and the code", async ({ page }) => {
+      await answer(page, 200, { payment: { id: "00000000-0000-4000-8000-000000000009", reference_code: "GT-ABC234", amount_qar: 10, product: "report" } });
+      await page.goto(pay);
+      await press(page, "report-pay-open");
+      const box = page.getByTestId("fawran-checkout");
+      await expect(box).toContainText("GT-ABC234");
+      await expect(box).toContainText("10");
+      expect(await page.locator("main").innerText()).not.toMatch(BANNED);
+      await expectNoHorizontalOverflow(page);
+    });
+
+    test("before paying is set up it says so and offers WhatsApp", async ({ page }) => {
+      await answer(page, 503, { error: "not_configured" });
+      await page.goto(pay);
+      await press(page, "report-pay-not-ready");
+      await expect(payButton(page)).toHaveCount(0);
+    });
+
+    test("a guest is asked to sign in; a sent screenshot waits for the check", async ({ page }) => {
+      await page.goto(`${pay}&guest=1`);
+      await expect(page.getByTestId("report-pay-sign-in").getByRole("link")).toHaveAttribute("href", `/${locale}/sign-in`);
+      await page.goto(`${pay}&waiting=1`);
+      await expect(page.getByTestId("report-pay-waiting")).toBeVisible();
+      await expect(payButton(page)).toHaveCount(0);
+    });
+
+    test("the report prices each step from the store and the rules", async ({ page }) => {
+      await page.goto(`/${locale}/e2e-fixtures/idea-summary?view=report&state=full`);
+      await expect(page.getByTestId("full-report-page")).toBeVisible();
+      // 95 + 18.5 + 22 + 15 + 2 x 2 = 154.5; case 100 + 0.7 x 120 = 184 -> 185; wired 180.
+      await expect(page.getByTestId("report-parts-total")).toContainText("154.5");
+      await expect(page.getByTestId("rung-case")).toHaveAttribute("data-state", "estimate");
+      await expect(page.getByTestId("rung-case")).toContainText("185");
+      await expect(page.getByTestId("rung-case-total")).toContainText("339.5");
+      await expect(page.getByTestId("rung-wired-total")).toContainText("519.5");
+      await expect(page.getByTestId("rung-engineer")).toContainText("250");
+      expect(await page.locator("main").innerText()).not.toMatch(BANNED);
+      await expectNoHorizontalOverflow(page);
+    });
+
+    test("a step with no data shows no number", async ({ page }) => {
+      await page.goto(`/${locale}/e2e-fixtures/idea-summary?view=report&state=parts`);
+      await expect(page.getByTestId("rung-parts")).toHaveAttribute("data-state", "firm");
+      for (const id of ["case", "wired"]) {
+        await expect(page.getByTestId(`rung-${id}`)).toHaveAttribute("data-state", "pending");
+        await expect(page.getByTestId(`rung-${id}`)).toContainText(msg(locale, "IdeaSummary", "rungPending"));
+        await expect(page.getByTestId(`rung-${id}-total`)).toHaveText(msg(locale, "IdeaSummary", "rungNoTotal"));
+      }
+      await page.goto(`/${locale}/e2e-fixtures/idea-summary?view=report&state=empty`);
+      await expect(page.getByTestId("report-parts")).toContainText(msg(locale, "IdeaSummary", "partsEmpty"));
+      await expect(page.getByTestId("rung-parts")).toHaveAttribute("data-state", "pending");
+      await expectNoHorizontalOverflow(page);
+    });
+  });
 }
