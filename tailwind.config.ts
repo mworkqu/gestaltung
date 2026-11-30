@@ -92,6 +92,14 @@ const config: Config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        // --destructive has been in globals.css since the light rebuild, but it
+        // was never registered here, so every text-/bg-/border-destructive in
+        // the app generated no CSS: error messages rendered in body colour and
+        // the solid-red markers rendered with no background at all.
+        destructive: {
+          DEFAULT: "hsl(var(--destructive))",
+          foreground: "hsl(var(--destructive-foreground))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",
