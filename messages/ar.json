@@ -1118,6 +1118,7 @@
     "kind_bom": "تسعير قطع",
     "kind_callback": "طلب اتصال",
     "kind_plugin": "من Claude",
+    "kind_meeting": "اجتماع",
     "plugin_title": "مشروع من المحادثة",
     "plugin_source_claude": "من Claude",
     "plugin_source_chatgpt": "من ChatGPT",

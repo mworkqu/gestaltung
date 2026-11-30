@@ -1118,6 +1118,7 @@
     "kind_bom": "Parts quote",
     "kind_callback": "Callback",
     "kind_plugin": "From Claude",
+    "kind_meeting": "Meeting",
     "plugin_title": "Project from chat",
     "plugin_source_claude": "From Claude",
     "plugin_source_chatgpt": "From ChatGPT",

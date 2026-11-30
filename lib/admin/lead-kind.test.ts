@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { leadKind, leadProjectId } from "./lead-kind";
+import { LEAD_KINDS, leadKind, leadProjectId } from "./lead-kind";
 import { parseLeadMessage } from "./lead-parse";
 
 describe("leadKind", () => {
@@ -54,5 +54,22 @@ describe("print request (Design Studio, P5-14)", () => {
     expect(p.body).toContain("Print request: Desk buddy — 3 parts, ≈ 41 g, materials PLA, TPU");
     expect(p.body).not.toContain("cad-files");
     expect(p.body).toContain("- Button extender — TPU · 2 g");
+  });
+});
+
+// Every kind is rendered as t(`kind_${k}`) on the Leads page, once as a filter
+// chip and once as each card's badge, so a kind in LEAD_KINDS without the
+// matching message shows next-intl's raw key to the owner. That is exactly how
+// "Leads.kind_meeting" came to sit in the live admin.
+describe("lead kind labels", () => {
+  it("has a message for every kind, in both locales", async () => {
+    const [en, ar] = await Promise.all([
+      import("../../messages/en.json").then((m) => m.default.Leads as Record<string, string>),
+      import("../../messages/ar.json").then((m) => m.default.Leads as Record<string, string>),
+    ]);
+    for (const kind of [...LEAD_KINDS, "all"]) {
+      expect(en[`kind_${kind}`], `en is missing kind_${kind}`).toBeTruthy();
+      expect(ar[`kind_${kind}`], `ar is missing kind_${kind}`).toBeTruthy();
+    }
   });
 });
