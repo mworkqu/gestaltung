@@ -100,7 +100,7 @@ Route convention: `export async function POST(request)` -> `parseJsonBody` -> `r
 - `npm run lint` (`eslint .`), `npm run typecheck`, `npm test` (vitest, `lib/**/*.test.ts`)
 - `npm run test:e2e` (Playwright, read-only; run `npm run build` first)
 - `npm run check:cycles` (madge), `npm run check:unused` (knip), `npm run i18n:check` (CAD Champions strings)
-- `npm run lint:ratchet` (fails if lint warnings go above the number in `lint-ratchet.json`, now 304; lower it with `-- --update` when warnings drop)
+- `npm run lint:ratchet` (fails if lint warnings go above the number in `lint-ratchet.json`, now 303; lower it with `-- --update` when warnings drop). The repo currently sits at exactly 303, so the next added warning fails CI.
 - `npm run db:types` (regenerate `lib/supabase/database.types.ts` from the migrations, about 13 s, no database needed), `npm run db:types:check` (fails when stale; runs in CI)
 - `npm run test:cc` (CAD Champions vitest + Playwright)
 - `npm run worker:install`, `worker:typecheck`, `worker:build` (the Mac Mini worker bundle; CI runs `worker:build`)
