@@ -40,9 +40,10 @@ for (const locale of LOCALES) {
       await expectLocale(page, locale);
 
       const cards = page.locator('[data-testid="meeting-card"]');
-      await expect(cards).toHaveCount(2);
+      await expect(cards).toHaveCount(3);
       const open = cards.first();
       const tooLate = cards.nth(1);
+      const cancelled = cards.nth(2);
 
       // Inside the 24-hour window: the time, the three rules and both buttons.
       await expect(open).toContainText("Mon 23 Nov");
@@ -71,6 +72,14 @@ for (const locale of LOCALES) {
       await expect(tooLate.getByRole("link", { name: msg(locale, "Meetings", "whatsapp") })).toBeVisible();
       await expect(tooLate.getByTestId("meeting-move-open")).toHaveCount(0);
       await expect(tooLate.getByTestId("meeting-cancel-open")).toHaveCount(0);
+
+      // Cancelled: also no buttons, but it must say it is cancelled rather
+      // than that it is too late to change.
+      await expect(cancelled).toContainText(msg(locale, "Meetings", "statusCancelled"));
+      await expect(cancelled.getByTestId("meeting-too-late")).toContainText(
+        msg(locale, "Meetings", "closedCancelled"),
+      );
+      await expect(cancelled.getByTestId("meeting-too-late")).not.toContainText(msg(locale, "Meetings", "tooLate"));
 
       // The booking form: the rules, a slot list, both modes and the fields.
       const form = page.getByTestId("meeting-booking");
