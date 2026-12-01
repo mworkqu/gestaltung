@@ -56,6 +56,7 @@ Five endpoints, all admin-only, all under `app/api/mobile/`:
 | `POST /api/mobile/intake` | store one photo. It becomes nothing else — no part, no product, no shelf | **yes**, storage only |
 | `DELETE /api/mobile/intake` | drop a photo nobody has described yet | **yes**, storage only |
 | `POST /api/mobile/intake/apply` | one draft + the count you typed → a part on the shelf (or discard it) | **yes** |
+| `GET /api/mobile/employees` | who works here, what each has photographed, and how each upload turned out | no |
 
 That is the whole write surface. Everything else an app can reach is a read,
 and none of it can touch orders, customers or projects.

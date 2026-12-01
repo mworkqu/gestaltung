@@ -100,6 +100,11 @@ struct API: Sendable {
         return try await send(Config.productsURL, method: "PATCH", body: body, as: ProductItem.self)
     }
 
+    /// Who works here and what each of them has sent in. A read.
+    func employees() async throws -> EmployeesSummary {
+        try await get(Config.employeesURL, as: EmployeesSummary.self)
+    }
+
     // MARK: - The photo inbox
 
     /// Photos waiting, and the drafts Claude has written for them.

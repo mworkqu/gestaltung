@@ -41,6 +41,7 @@ final class CompanyStore {
     private let session: SiteSession?
     private let stockAPI: StockAPI?
     private let intakeAPI: IntakeAPI?
+    private let employeesAPI: EmployeesAPI?
     /// True once a refresh token for the site is on this Mac.
     var siteSignedIn = false
     var siteSignInError: String?
@@ -63,12 +64,14 @@ final class CompanyStore {
             self.session = session
             self.stockAPI = StockAPI(config: config, session: session)
             self.intakeAPI = IntakeAPI(config: config, session: session)
+            self.employeesAPI = EmployeesAPI(config: config, session: session)
         } else {
             self.supabase = nil
             self.writer = nil
             self.session = nil
             self.stockAPI = nil
             self.intakeAPI = nil
+            self.employeesAPI = nil
         }
     }
 
@@ -409,6 +412,25 @@ final class CompanyStore {
         } catch {
             writeError = error.localizedDescription
             return false
+        }
+    }
+
+    // MARK: - Employees
+
+    /// Who works here and what each of them has photographed. Nil until the
+    /// Employees screen is opened.
+    var employees: EmployeesAPI.View_?
+    var employeesError: String?
+    var employeesBusy = false
+
+    func refreshEmployees() async {
+        guard let employeesAPI else { return }
+        employeesBusy = true; employeesError = nil
+        defer { employeesBusy = false }
+        do {
+            employees = try await employeesAPI.load()
+        } catch {
+            employeesError = error.localizedDescription
         }
     }
 

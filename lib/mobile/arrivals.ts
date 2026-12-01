@@ -41,6 +41,15 @@ export type ArrivalRecord = ArrivalNote & {
   at: string;
   /** What the Mac's AI made of the photo, once it has looked. */
   ai?: ArrivalAi;
+  /**
+   * The inbox photo this became, once the owner approved it on the Mac
+   * (mac/…/Arrivals.swift writes it). Reading it back here is what lets the
+   * admin screens say whether an employee's upload actually reached the
+   * catalogue, rather than only what the AI thought of it.
+   */
+  inbox?: string;
+  /** True once the owner has waved this one away without approving it. */
+  skipped?: boolean;
 };
 
 /** One line of text, trimmed and capped; line breaks would break the list. */
@@ -121,5 +130,10 @@ export function parseRecord(raw: unknown): ArrivalRecord | null {
     by: typeof r.by === "string" ? r.by.slice(0, 200) : "",
     at: r.at,
     ...(ai ? { ai } : {}),
+    // Written by the Mac when the owner approves or skips an arrival. This
+    // rebuilds the record field by field, so anything not named here is lost:
+    // these two have to be carried through explicitly.
+    ...(typeof r.inbox === "string" && r.inbox ? { inbox: r.inbox.slice(0, 160) } : {}),
+    ...(r.skipped === true ? { skipped: true } : {}),
   };
 }

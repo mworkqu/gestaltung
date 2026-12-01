@@ -28,6 +28,8 @@ enum Config {
     static var intakeURL: URL { siteOrigin.appending(path: "api/mobile/intake") }
     /// Turning one of Claude's drafts into a part, with the count you typed.
     static var intakeApplyURL: URL { siteOrigin.appending(path: "api/mobile/intake/apply") }
+    /// Who works here and what each of them photographed. Read-only.
+    static var employeesURL: URL { siteOrigin.appending(path: "api/mobile/employees") }
     /// The catalogue to browse by category, and the one edit the app can make:
     /// a product's name or its price.
     static var productsURL: URL { siteOrigin.appending(path: "api/mobile/products") }

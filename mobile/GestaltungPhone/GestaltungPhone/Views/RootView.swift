@@ -15,6 +15,8 @@ struct RootView: View {
         case stock
         /// The photo inbox: shoot a new product now, describe it later.
         case intake
+        /// Who works here and what each of them has sent in.
+        case employees
         /// The list behind one tile: which section, and which of its details.
         case detail(section: String, key: String)
     }
@@ -90,6 +92,7 @@ struct RootView: View {
             Section("Stock") {
                 row(.stock, "Own shelf", "shippingbox")
                 row(.intake, "Intake", "camera.viewfinder", badge: store.intake?.totals.ready ?? 0)
+                row(.employees, "Employees", "person.2", badge: store.employees?.totals.open ?? 0)
             }
             Section("The website") {
                 if store.sections.isEmpty {
@@ -168,6 +171,8 @@ struct RootView: View {
                 .navigationTitle("Stock")
         case .intake:
             IntakeScreen(store: store)
+        case .employees:
+            EmployeesScreen(store: store)
         case .detail(let sectionKey, let key):
             if let section = store.section(sectionKey), let detail = section.detail(key) {
                 ReportDetailView(section: section, detail: detail, wide: wide)
@@ -246,7 +251,7 @@ struct RootView: View {
         case .overview: phoneTab = .overview
         case .ideas: phoneTab = .ideas
         case .problems: phoneTab = .problems
-        case .stock, .intake: phoneTab = .stock
+        case .stock, .intake, .employees: phoneTab = .stock
         case .section, .products, .detail: phoneTab = .website
         }
     }

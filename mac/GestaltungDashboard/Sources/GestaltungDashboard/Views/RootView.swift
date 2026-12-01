@@ -143,6 +143,7 @@ struct RootView: View {
                 case .money: MoneyView(store: store, company: company)
                 case .inventory: InventoryView(store: store, company: company)
                 case .intake: IntakeView(company: company)
+                case .employees: EmployeesView(company: company)
                 case .suppliers: SuppliersView(company: company)
                 case .demand: DemandView(company: company)
                 }
@@ -218,6 +219,10 @@ struct RootView: View {
         case .inventory: return company.livePartsOnly.count
         // What is actually waiting for you: drafts to check, plus photos
         // nobody has described yet.
+        // What is waiting for you: uploads nobody has decided about yet.
+        case .employees:
+            let open = company.employees?.totals.open ?? 0
+            return open == 0 ? nil : open
         case .intake:
             let t = company.intake?.totals
             return (t.map { $0.ready + $0.waiting } ?? 0) == 0 ? nil : (t!.ready + t!.waiting)

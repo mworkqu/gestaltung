@@ -22,6 +22,7 @@ struct StockView: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 intakeLink
+                employeesLink
 
                 if let message = store.businessError, store.business == nil {
                     ErrorBanner(message: message)
@@ -89,6 +90,38 @@ struct StockView: View {
             .background(Viz.surface, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
+    }
+
+    /// Who sent what. The admin's side of the staff app.
+    private var employeesLink: some View {
+        NavigationLink(value: RootView.Destination.employees) {
+            HStack(spacing: 10) {
+                Image(systemName: "person.2")
+                    .font(.system(size: 20))
+                    .foregroundStyle(Viz.series1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Employees")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Viz.inkPrimary)
+                    Text(employeesHint)
+                        .font(.caption)
+                        .foregroundStyle(Viz.inkSecondary)
+                }
+                Spacer()
+                if (store.employees?.totals.open ?? 0) > 0 {
+                    Pill(text: "\(store.employees!.totals.open) to go through", color: Viz.warning)
+                }
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(Viz.inkMuted)
+            }
+            .padding(14)
+            .background(Viz.surface, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var employeesHint: String {
+        guard let t = store.employees?.totals else { return "Who photographed what, and when." }
+        return "\(t.people) people, \(t.uploads) uploads, \(t.units) items."
     }
 
     private var intakeHint: String {

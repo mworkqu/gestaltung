@@ -131,6 +131,24 @@ final class Store {
         }
     }
 
+    // MARK: - Employees
+
+    /// The roster and the upload log. Nil until the Employees screen is opened.
+    var employees: EmployeesSummary?
+    var employeesError: String?
+    var employeesBusy = false
+
+    func refreshEmployees() async {
+        employeesBusy = true
+        employeesError = nil
+        defer { employeesBusy = false }
+        do {
+            employees = try await api.employees()
+        } catch {
+            employeesError = error.localizedDescription
+        }
+    }
+
     // MARK: - The photo inbox
 
     /// Photos waiting and drafts ready. Nil until the Intake screen is opened.
