@@ -10,7 +10,6 @@ import { CopyCodeButton } from "@/components/schools/class-row-actions";
 import { getContactPhone } from "@/lib/contact-phone-server";
 import { whatsappLink } from "@/lib/contact-phone";
 import { createClient } from "@/lib/supabase/server";
-import { getSchoolPricing } from "@/lib/store/public-catalog";
 import { SITE_URL } from "@/lib/seo";
 import { joinUrl } from "@/lib/schools/join-code";
 import {
@@ -40,11 +39,7 @@ export default async function ClassPage({ params }: { params: Promise<{ locale: 
   const isRtl = lang === "ar";
   const supabase = await createClient();
 
-  const [t, pricing, phone] = await Promise.all([
-    getTranslations("SchoolClasses"),
-    getSchoolPricing(),
-    getContactPhone(),
-  ]);
+  const [t, phone] = await Promise.all([getTranslations("SchoolClasses"), getContactPhone()]);
 
   const { data: classData, error: classError } = await supabase
     .from("school_classes")
@@ -157,15 +152,7 @@ export default async function ClassPage({ params }: { params: Promise<{ locale: 
   });
 
   const link = joinUrl(SITE_URL, klass.join_code, "ar");
-  const buyHref = whatsappLink(
-    phone,
-    t("buyCreditsMessage", {
-      classCredits: String(pricing.class_pack.credits),
-      classQar: String(pricing.class_pack.qar),
-      teamCredits: String(pricing.team_pack.credits),
-      teamQar: String(pricing.team_pack.qar),
-    }),
-  );
+  const buyHref = whatsappLink(phone, t("invoiceMessage"));
   const arrow = cn("h-4 w-4", isRtl && "-scale-x-100");
 
   return (
@@ -231,7 +218,7 @@ export default async function ClassPage({ params }: { params: Promise<{ locale: 
                   <th className="px-3 py-2 text-start text-xs font-semibold text-mutedtext">{t("colTeam")}</th>
                   <th className="px-3 py-2 text-start text-xs font-semibold text-mutedtext">{t("colStep")}</th>
                   <th className="px-3 py-2 text-start text-xs font-semibold text-mutedtext">{t("colParts")}</th>
-                  <th className="px-3 py-2 text-start text-xs font-semibold text-mutedtext">{t("colCredits")}</th>
+                  <th className="px-3 py-2 text-start text-xs font-semibold text-mutedtext">{t("colPaid")}</th>
                   <th className="px-3 py-2 text-start text-xs font-semibold text-mutedtext">
                     <span className="sr-only">{t("openTeam")}</span>
                   </th>
@@ -260,7 +247,7 @@ export default async function ClassPage({ params }: { params: Promise<{ locale: 
                           : t("partsNone")}
                       </td>
                       <td className="px-3 py-3 align-top text-body">
-                        {t("creditsUsed", { count: String(spendPerProject.get(team.project_id) ?? 0) })}
+                        {t("paidUsed", { count: String(spendPerProject.get(team.project_id) ?? 0) })}
                       </td>
                       <td className="px-3 py-3 align-top">
                         <Link
@@ -303,7 +290,7 @@ export default async function ClassPage({ params }: { params: Promise<{ locale: 
           <Button asChild size="lg" variant="secondary" className="w-full rounded-full sm:w-auto">
             <a href={buyHref} target="_blank" rel="noopener noreferrer">
               <MessageCircle className="h-4 w-4" strokeWidth={1.5} aria-hidden />
-              {t("buyCredits")}
+              {t("askInvoice")}
             </a>
           </Button>
         </div>

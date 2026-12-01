@@ -389,7 +389,7 @@ export const getPriceRules = unstable_cache(
       services: parseEngineerServices(rows.get(ENGINEER_SERVICES_KEY)),
     };
   },
-  ["store-settings:price-rules"],
+  ["store-settings:price-rules:v2"],
   { revalidate: STOREFRONT_REVALIDATE, tags: [SETTINGS_TAG] },
 );
 

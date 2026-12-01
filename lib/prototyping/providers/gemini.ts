@@ -1,3 +1,6 @@
+// The brief analysis. Since 2026-12-02 it goes through the one provider switch
+// (./model-router.ts, AI_PROVIDERS): with the default list that is still
+//
 // Google Gemini, Flash-Lite. Server-only: GEMINI_API_KEY never reaches the
 // browser (no NEXT_PUBLIC_ prefix, and only app/api/analyse imports this).
 //
@@ -7,7 +10,9 @@
 // schema here only makes a malformed answer less likely.
 
 import { STANDARD_FACTS } from "../analysis";
-import { callGemini, geminiConfigured } from "./gemini-client";
+import { withClaudeBrake } from "@/lib/ai/claude-budget";
+
+import { anyModelConfigured, callModel, providerOrder } from "./model-router";
 import { attributesGuide, bomLineSchema } from "./gemini-attrs";
 
 // The analysis lists only mechanical hardware and consumables. Electronics
@@ -94,7 +99,7 @@ ${attributesGuide([...BOM_CLASSES])}
 const gemini: AnalysisProvider = {
   name: "gemini",
   destination: "Google Gemini",
-  configured: geminiConfigured,
+  configured: anyModelConfigured,
 
   async analyse({ brief, answers, locale }) {
     const decided = answers.length
@@ -111,8 +116,8 @@ Brief:
 """
 ${brief}
 """`;
-    const r = await callGemini({ system: SYSTEM, prompt, schema: RESPONSE_SCHEMA });
-    return { raw: r.raw, rawText: r.rawText, usage: r.usage, model: r.model, latencyMs: r.latencyMs };
+    const r = await callModel({ system: SYSTEM, prompt, schema: RESPONSE_SCHEMA }, { order: await withClaudeBrake(providerOrder()) });
+    return { raw: r.raw, rawText: r.rawText, usage: r.usage, model: r.model, latencyMs: r.latencyMs, answeredBy: r.provider };
   },
 };
 

@@ -42,6 +42,12 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
       text: t("step_case_text"),
     },
     {
+      id: "make",
+      title: t("step_make"),
+      price: t("step_make_price", { cnc: qar(rules.evaluation.cnc_start_qar), laser: qar(rules.evaluation.laser_start_qar) }),
+      text: t("step_make_text"),
+    },
+    {
       id: "wired",
       title: t("step_wired"),
       price: t("step_wired_price", { base: qar(a.base_qar), part: qar(a.per_component_qar), connection: qar(a.per_connection_qar) }),

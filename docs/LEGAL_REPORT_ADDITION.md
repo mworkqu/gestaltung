@@ -1,5 +1,7 @@
 # Proposed terms wording: the idea summary and the paid project report
 
+**APPLIED 2026-12-02** (the owner approved; sections 1 and 2 below are now in `LEGAL_PAGES_DRAFT.md` and the generated pages, with "starting price" added beside "estimate" in 13A(c) and the AI providers updated in Terms 11 and Privacy). Section 3 is still open. Original note follows.
+
 **For the owner to approve.** Claude does not touch the legal pages:
 `content/legal/**` is generated from `LEGAL_PAGES_DRAFT.md` and the wording is
 yours (decision D8). If you approve the text below, paste it into

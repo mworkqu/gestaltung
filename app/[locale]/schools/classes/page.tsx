@@ -9,7 +9,6 @@ import { ClassRowActions } from "@/components/schools/class-row-actions";
 import { getContactPhone } from "@/lib/contact-phone-server";
 import { whatsappLink } from "@/lib/contact-phone";
 import { createClient } from "@/lib/supabase/server";
-import { getSchoolPricing } from "@/lib/store/public-catalog";
 import { cn } from "@/lib/utils";
 import { isMissing } from "./missing";
 
@@ -25,11 +24,7 @@ export default async function SchoolClassesPage({ params }: { params: Promise<{ 
   const isRtl = locale === "ar";
   const supabase = await createClient();
 
-  const [t, pricing, phone] = await Promise.all([
-    getTranslations("SchoolClasses"),
-    getSchoolPricing(),
-    getContactPhone(),
-  ]);
+  const [t, phone] = await Promise.all([getTranslations("SchoolClasses"), getContactPhone()]);
 
   // Classes under RLS (the teacher's own), newest first.
   const { data: classData, error: classError } = await supabase
@@ -50,7 +45,7 @@ export default async function SchoolClassesPage({ params }: { params: Promise<{ 
       counts.set(row.class_id, (counts.get(row.class_id) ?? 0) + 1);
   }
 
-  // The teacher's own balance (0042 credit_summary); null before 0042 or on error.
+  // What the teacher already paid for and has not used (0042 credit_summary); shown only when above zero.
   const { data: summaryData, error: summaryError } = await supabase.rpc("credit_summary");
   if (summaryError && !isMissing(summaryError))
     console.error("[schools] credit_summary failed:", summaryError.message);
@@ -58,15 +53,8 @@ export default async function SchoolClassesPage({ params }: { params: Promise<{ 
   const wiring = String(Math.max(0, Math.trunc(Number(summary?.wiring) || 0)));
   const cad = String(Math.max(0, Math.trunc(Number(summary?.cad) || 0)));
 
-  const buyHref = whatsappLink(
-    phone,
-    t("buyCreditsMessage", {
-      classCredits: String(pricing.class_pack.credits),
-      classQar: String(pricing.class_pack.qar),
-      teamCredits: String(pricing.team_pack.credits),
-      teamQar: String(pricing.team_pack.qar),
-    }),
-  );
+  const held = Number(wiring) + Number(cad) > 0;
+  const buyHref = whatsappLink(phone, t("invoiceMessage"));
 
   const open = classes.filter((c) => !c.archived);
   const archived = classes.filter((c) => c.archived);
@@ -121,21 +109,21 @@ export default async function SchoolClassesPage({ params }: { params: Promise<{ 
         <p className="max-w-2xl text-sm leading-relaxed text-body sm:text-base">{t("intro")}</p>
       </header>
 
-      {/* Credits */}
+      {/* Paying for the teams' reports */}
       <section className="neu card-pad">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 space-y-2">
             <h2 className="flex items-center gap-2 title-section">
               <Wallet className="h-5 w-5 text-cobalt" strokeWidth={1.5} aria-hidden />
-              {t("balanceHeading")}
+              {t("payHeading")}
             </h2>
-            <p className="text-base font-semibold text-heading">{t("balanceText", { wiring, cad })}</p>
-            <p className="max-w-xl text-sm leading-relaxed text-mutedtext">{t("balanceNote")}</p>
+            <p className="max-w-xl text-sm leading-relaxed text-body">{t("payText")}</p>
+            {held ? <p className="text-sm font-semibold text-heading">{t("alreadyPaid", { wiring, cad })}</p> : null}
           </div>
           <Button asChild size="lg" className="w-full shrink-0 rounded-full sm:w-auto">
             <a href={buyHref} target="_blank" rel="noopener noreferrer">
               <MessageCircle className="h-4 w-4" strokeWidth={1.5} aria-hidden />
-              {t("buyCredits")}
+              {t("askInvoice")}
             </a>
           </Button>
         </div>

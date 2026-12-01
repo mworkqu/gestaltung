@@ -6,8 +6,17 @@ import { clientIp } from "@/lib/rate-limit";
 import { readTurnstileToken } from "@/lib/turnstile";
 import { checkTurnstile } from "@/lib/turnstile-server";
 import { jsonError, jsonOk } from "@/lib/http";
+import { providerOrder } from "@/lib/prototyping/providers/model-router";
+import { transcribeWithOllama } from "@/lib/prototyping/providers/ollama-client";
+import { isWav } from "@/lib/prototyping/wav";
 
 // Voice note → text, for the brief editor only.
+//
+// When the AI on our own machine is listed in AI_PROVIDERS ("ollama") and the
+// note arrives as WAV (the browser converts short notes), it is turned into
+// text there first: the recording never leaves us and nothing is metered. If
+// that machine is busy, down, or hears nothing, the note goes on to Groq as
+// before. Longer notes and other formats go straight to Groq.
 //
 // Whisper on Groq's free tier (GROQ_API_KEY, server-only). The audio lives in
 // memory for the length of this request and is never written anywhere — it is
@@ -47,7 +56,8 @@ export async function POST(request: Request) {
   if (!user) return fail("failed", 401);
 
   const key = process.env.GROQ_API_KEY?.trim();
-  if (!key) return fail("not_configured", 503);
+  const local = providerOrder().includes("ollama");
+  if (!key && !local) return fail("not_configured", 503);
 
   const form = await request.formData().catch(() => null);
   if (user.is_anonymous) {
@@ -70,6 +80,21 @@ export async function POST(request: Request) {
   const lang = String(form?.get("language") ?? "");
   const projectRaw = String(form?.get("projectId") ?? "");
   const projectId = /^[0-9a-f-]{36}$/i.test(projectRaw) ? projectRaw : null;
+
+  if (local) {
+    const bytes = new Uint8Array(await audio.arrayBuffer());
+    if (isWav(bytes)) {
+      try {
+        const r = await transcribeWithOllama({ wavBase64: Buffer.from(bytes).toString("base64"), language: lang, signal: request.signal });
+        await logUsage(supabase, { userId: user.id, provider: "ollama", model: r.model, projectId, feature: "transcribe", latencyMs: r.latencyMs, outcome: r.text ? "ok" : "error", errorCode: r.text ? null : "empty" });
+        if (r.text) return jsonOk({ text: r.text });
+      } catch (e) {
+        if (request.signal.aborted) return new Response(null, { status: 499 });
+        console.warn("[transcribe] the local model did not answer; sending the note on:", e instanceof Error ? e.message : e);
+      }
+    }
+  }
+  if (!key) return fail("not_configured", 503);
 
   if ((await quota(supabase, "groq")).paused) {
     await logUsage(supabase, { userId: user.id, provider: "groq", model: MODEL, projectId, feature: "transcribe", outcome: "blocked", errorCode: "paused" });

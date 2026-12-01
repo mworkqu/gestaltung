@@ -24,8 +24,11 @@ for (const locale of LOCALES) {
     const names = await page.getByTestId("pricing-sizes").locator("h3").allTextContents();
     expect(names.map((n) => n.trim())).toEqual(SIZES.map((id) => msg(locale, "IdeaSummary", `size_${id}`)));
 
-    for (const id of ["parts", "case", "wired", "engineer"]) await expect(page.getByTestId(`pricing-step-${id}`)).toBeVisible();
+    for (const id of ["parts", "case", "make", "wired", "engineer"]) await expect(page.getByTestId(`pricing-step-${id}`)).toBeVisible();
     await expect(page.getByTestId("pricing-step-engineer")).toContainText("250");
+    // The owner's two starting prices (2026-12-02): CNC 400, laser 300.
+    await expect(page.getByTestId("pricing-step-make")).toContainText("400");
+    await expect(page.getByTestId("pricing-step-make")).toContainText("300");
 
     if (locale === "en") expect(await page.locator("main").innerText()).not.toMatch(BANNED);
     await expectNoHorizontalOverflow(page);

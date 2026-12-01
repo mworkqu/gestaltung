@@ -11,7 +11,7 @@
 import type { DbClient, TableInsert } from "@/lib/supabase/db";
 
 import type { ProviderId } from "@/lib/ai/limits";
-import type { UsageRow } from "@/lib/ai/usage";
+import type { UsageProvider, UsageRow } from "@/lib/ai/usage";
 import {
   honestSources,
   withStandardGaps,
@@ -88,7 +88,11 @@ type Attempt = {
   rawText?: string;
   rawJson?: unknown;
   errorText: string | null;
+  /** Who really answered, when the provider went through the switch. */
+  answeredBy?: string;
 };
+
+const isUsageProvider = (v: unknown): v is UsageProvider => v === "ollama" || v === "gemini" || v === "claude";
 
 /**
  * The gates and the provider call, validated step by step. Any failure ends in
@@ -108,7 +112,7 @@ async function* callProvider(deps: AnalyseDeps, req: AnalysisRequest): AsyncGene
 
     a.called = true;
     const result = await provider.analyse(req);
-    ({ model: a.model, usage: a.usage, latencyMs: a.latencyMs, rawText: a.rawText } = result);
+    ({ model: a.model, usage: a.usage, latencyMs: a.latencyMs, rawText: a.rawText, answeredBy: a.answeredBy } = result);
     a.rawJson = result.raw;
     const raw = (result.raw ?? {}) as Record<string, unknown>;
 
@@ -124,7 +128,8 @@ async function* callProvider(deps: AnalyseDeps, req: AnalysisRequest): AsyncGene
     a.analysis = full.data;
   } catch (e) {
     a.fallback = e instanceof ProviderError ? e.reason : "unavailable";
-    const err = e as { usage?: TokenUsage; latencyMs?: number; model?: string; rawText?: string };
+    const err = e as { usage?: TokenUsage; latencyMs?: number; model?: string; rawText?: string; provider?: string };
+    a.answeredBy ??= err.provider;
     a.rawText ??= err.rawText;
     a.errorText = `${a.fallback}: ${e instanceof Error ? e.message : String(e)}`;
     a.usage ??= err.usage;
@@ -150,13 +155,14 @@ export async function* runAnalysis(deps: AnalyseDeps, req: AnalysisRequest): Asy
 
   const attempt = yield* callProvider(deps, req);
   let analysis = attempt.analysis;
-  const { fallback, called, model, usage, latencyMs, rawText, rawJson, errorText, usedProvider } = attempt;
+  const { fallback, called, model, usage, latencyMs, rawText, rawJson, errorText, usedProvider, answeredBy } = attempt;
   const metered = METERED[name];
 
   if (metered && (called || fallback === "paused")) {
     await deps.logUsage({
       userId: deps.userId,
-      provider: metered,
+      // Who really answered (the switch may have used our own machine or Claude), so each bill is counted under its own name.
+      provider: called && isUsageProvider(answeredBy) ? answeredBy : metered,
       model,
       projectId: req.projectId,
       feature: "analyse",

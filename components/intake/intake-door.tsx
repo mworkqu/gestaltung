@@ -15,7 +15,7 @@
 // `onDone` exists for the e2e fixture, which has no database: when it is set,
 // the door reports what it WOULD do instead of writing.
 
-import { PrintEstimateNote, usePrintEstimate } from "@/components/intake/print-estimate-note";
+import { MakeStartNote, PrintEstimateNote, usePrintEstimate } from "@/components/intake/print-estimate-note";
 import type { PrintEstimate } from "@/lib/intake/print-estimate";
 import type { QuoteRule } from "@/lib/studio/request-summary";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -169,13 +169,14 @@ function makeMessage(text: string, quote: PrintEstimate | null): string {
 // `printRule` is the owner's 3D-print rule: with it, an attached STL gets its estimate at once.
 type DoorProps = {
   printRule?: QuoteRule;
+  makeStart?: { cnc: number; laser: number };
   destination: string;
   turnstileEnabled?: boolean;
   /** Fixture only: report the outcome instead of writing anything. */
   onDone?: (outcome: DoorOutcome) => void;
 };
 
-export function IntakeDoor({ printRule, destination, turnstileEnabled = false, onDone }: DoorProps) {
+export function IntakeDoor({ printRule, makeStart, destination, turnstileEnabled = false, onDone }: DoorProps) {
   const t = useTranslations("Intake");
   const tPhone = useTranslations("Phone");
   const tCheck = useTranslations("Turnstile");
@@ -322,6 +323,7 @@ export function IntakeDoor({ printRule, destination, turnstileEnabled = false, o
     return (
       <MakeScreen onSubmit={sendMake} busy={busy} back={back("confirm")}>
         <PrintEstimateNote estimate={printQuote} />
+        <MakeStartNote start={makeStart} />
         {check}
         {problems}
       </MakeScreen>

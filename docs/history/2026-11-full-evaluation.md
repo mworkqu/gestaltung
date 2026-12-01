@@ -95,3 +95,44 @@ Same branch. No migration in this round.
 - The owner's cost and margin per ladder line in the owner report.
 - Simpler admin pages for credits, tokens and plans (kept as they are).
 - The brief analysis and voice transcription are not behind the provider switch.
+
+## Round 6 — the owner's ten answers (2026-12-02)
+
+The owner answered the final report point by point. What changed:
+
+- **Credits are gone from the school and partner pages; everything is pay as you go.**
+  `/schools` shows two lines instead of the Team pack and Class pack: the idea and parts
+  list cost nothing, and a team's full report costs the same as anyone's (the lowest to
+  the highest report price in the settings). `/schools/classes` and the class page no
+  longer show a balance or "Buy credits"; they offer "Ask for one invoice" on WhatsApp.
+  A teacher who already paid for a pack sees one neutral line with what is left. The
+  wording guard's WAITING list is now empty.
+  **How a class is opened today (by hand):** the teacher pays the invoice, the owner adds
+  the matching balance to the teacher in the dashboard, and the teams pass the wiring and
+  case steps silently. A "teacher pays one team's report on the site" button is not built.
+- **Starting prices:** CNC from QAR 400, laser from QAR 300 (`cnc_start_qar`,
+  `laser_start_qar` in the `evaluation` setting, code defaults, editable in the payments
+  page form). Shown on the "Get a part made" screen and on `/pricing`, always worded as a
+  starting price the engineer confirms. No migration: the keys are read with defaults.
+- **Voice notes behind the switch.** With `ollama` in `AI_PROVIDERS`, a note that arrives
+  as WAV is turned into text on the Mac first; the browser converts notes up to about two
+  minutes (`lib/prototyping/wav.ts`). Busy, down, unreadable or silent: it goes on to Groq
+  as before. Tested by hand with one English and one Arabic recording.
+- **Brief analysis behind the switch.** `/api/analyse` now goes through `callModel`, and
+  the usage log records who really answered.
+- **Claude is allowed, with a brake** (`lib/ai/claude-budget.ts`). A pot in USD
+  (`CLAUDE_BUDGET_USD`, default 20). Under half: Claude answers where `AI_PROVIDERS` lists
+  it. From half: last resort only, at most `CLAUDE_CAREFUL_DAILY` (10) calls a day. Used
+  up, or the spend cannot be read: off. The pot counts only this site's own log; CAD
+  Champions uses the same key and is not counted.
+- **Customers are told who may read their text.** The consent line, the Trust page, Terms
+  section 11 and the Privacy provider list now name our own computer, Google Gemini,
+  Anthropic Claude and Groq.
+- **Estimates reach the owner.** `/api/internal/daily-report` now carries the estimates
+  not yet priced (`estimates.waiting`) and the AI switch with Claude's pot (`ai`), so the
+  morning report can list them; the owner prices them in Dashboard → Payments → Estimates.
+- **Legal wording applied** (the owner: "you wrote all legal pages"): Terms 3(d), new 13A,
+  section 11, Privacy providers; regenerated with `scripts/split-legal-draft.mjs`.
+  Section 13 (credits earned from orders) is untouched: that is the order reward, which
+  still exists as "Your discount". Report refunds are still not written down.
+- Kept as they are, by the owner's word: Opus as the Claude model, the QAR 150 meeting.

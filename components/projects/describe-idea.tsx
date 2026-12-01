@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 // keeps the smaller "projects" scope. The page calls setRequestLocale first.
 export async function DescribeIdea({ locale, destination }: { locale: string; destination: string }) {
   const t = await getTranslations("Projects");
-  const turnstileEnabled = await turnstileEnabledForPages();
+  const [turnstileEnabled, rules] = await Promise.all([turnstileEnabledForPages(), getPriceRules()]);
   const isRtl = locale === "ar";
   const mono = (extra = "") => cn(isRtl ? "font-sans" : "font-mono uppercase tracking-[0.18em]", extra);
 
@@ -37,7 +37,12 @@ export async function DescribeIdea({ locale, destination }: { locale: string; de
           <p className="text-base leading-relaxed text-body">{t("describeSub")}</p>
         </header>
 
-        <IntakeDoor destination={destination} turnstileEnabled={turnstileEnabled} printRule={(await getPriceRules()).print} />
+        <IntakeDoor
+          destination={destination}
+          turnstileEnabled={turnstileEnabled}
+          printRule={rules.print}
+          makeStart={{ cnc: rules.evaluation.cnc_start_qar, laser: rules.evaluation.laser_start_qar }}
+        />
         <TurnstileChallenge enabled={turnstileEnabled} />
       </div>
     </MessagesScope>

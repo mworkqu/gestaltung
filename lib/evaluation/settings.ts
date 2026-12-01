@@ -28,6 +28,9 @@ export type EvaluationSettings = {
   circuit_report_qar: number;
   engineer_hour_qar: number;
   order_credit_days: number;
+  /** Where a CNC job and a laser job start (owner, 2026-12-02). A starting price, never a quote. */
+  cnc_start_qar: number;
+  laser_start_qar: number;
   expected_qar: Record<SizeId, ExpectedBand>;
 };
 
@@ -36,6 +39,8 @@ export const DEFAULT_EVALUATION_SETTINGS: EvaluationSettings = {
   circuit_report_qar: 10,
   engineer_hour_qar: 250,
   order_credit_days: 30,
+  cnc_start_qar: 400,
+  laser_start_qar: 300,
   expected_qar: {
     spark: { min: 500, max: 1000 },
     build: { min: 1000, max: 5000 },
@@ -84,6 +89,8 @@ export function readEvaluationSettings(value: unknown, internal?: unknown): Eval
     circuit_report_qar: price(v.circuit_report_qar, d.circuit_report_qar),
     engineer_hour_qar: num(v.engineer_hour_qar, d.engineer_hour_qar, 1, 100_000),
     order_credit_days: num(v.order_credit_days, d.order_credit_days, 0, 365),
+    cnc_start_qar: num(v.cnc_start_qar, d.cnc_start_qar, 1, 100_000),
+    laser_start_qar: num(v.laser_start_qar, d.laser_start_qar, 1, 100_000),
     expected_qar: {
       spark: band(expected.spark, d.expected_qar.spark),
       build: band(expected.build, d.expected_qar.build),
@@ -101,7 +108,7 @@ export type EvaluationEdit =
 
 /**
  * Check what the owner typed. Field names: report_<size>, circuit_report,
- * engineer_hour, credit_days, and (only when `withExpected`) exp_<size>_min /
+ * engineer_hour, credit_days, cnc_start, laser_start, and (only when `withExpected`) exp_<size>_min /
  * exp_<size>_max, where an empty max means "and above". Nothing is clamped
  * silently: a report price under QAR 10, a negative number, a fraction or a
  * band whose top is below its bottom is named in `bad` and nothing is saved.
@@ -123,6 +130,8 @@ export function checkEvaluationEdit(fields: Record<string, string | undefined>, 
     circuit_report_qar: whole("circuit_report", MIN_REPORT_QAR, 100_000),
     engineer_hour_qar: whole("engineer_hour", 1, 100_000),
     order_credit_days: whole("credit_days", 0, 365),
+    cnc_start_qar: whole("cnc_start", 1, 100_000),
+    laser_start_qar: whole("laser_start", 1, 100_000),
   };
   let expected: Record<SizeId, ExpectedBand> | null = null;
   if (withExpected) {

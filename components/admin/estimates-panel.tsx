@@ -42,7 +42,7 @@ export async function EstimatesPanel({ locale }: { locale: Locale }) {
   const open = rows.filter((r) => r.confirmed_qar === null);
 
   return (
-    <section className="neu card-pad space-y-5" data-testid="estimates-panel">
+    <section id="estimates" className="neu card-pad space-y-5" data-testid="estimates-panel">
       <div className="space-y-1">
         <h2 className="text-base font-bold text-heading">{t("estTitle")}</h2>
         <p className="text-sm text-mutedtext">{t("estIntro")}</p>

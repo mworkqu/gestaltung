@@ -14,6 +14,7 @@
 import type { DbClient } from "@/lib/supabase/db";
 
 import { callCostUsd } from "@/lib/ai/prices";
+import { withClaudeBrake } from "@/lib/ai/claude-budget";
 import { logUsage, quota } from "@/lib/ai/usage";
 import { callFingerprint } from "./call-fingerprint";
 import type { callGemini } from "./providers/gemini-client";
@@ -65,7 +66,8 @@ export async function validatedCall<T>(opts: {
   const { supabase, projectId, feature, step, userId } = opts;
   // Which providers may answer, in order (AI_PROVIDERS; default: Gemini only).
   // An injected caller (tests) stands in for the whole list.
-  const order: ModelProvider[] = opts.caller ? ["gemini"] : providerOrder();
+  // The paid provider goes through its brake first (lib/ai/claude-budget.ts).
+  const order: ModelProvider[] = opts.caller ? ["gemini"] : await withClaudeBrake(providerOrder());
 
   // One fingerprint for the whole call, including the retry: it names the
   // request, not the attempt, so the row a retry finally answered is found by

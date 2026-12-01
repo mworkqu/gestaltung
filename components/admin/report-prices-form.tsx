@@ -52,6 +52,8 @@ export async function ReportPricesForm({ locale, status, badFields }: { locale: 
           {field("circuit_report", t("pricesCircuit"), s.circuit_report_qar, MIN_REPORT_QAR)}
           {field("engineer_hour", t("pricesEngineer"), s.engineer_hour_qar, 1)}
           {field("credit_days", t("pricesDays"), s.order_credit_days)}
+          {field("cnc_start", t("pricesCnc"), s.cnc_start_qar, 1)}
+          {field("laser_start", t("pricesLaser"), s.laser_start_qar, 1)}
         </div>
 
         {hasInternal ? (

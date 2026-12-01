@@ -1,12 +1,12 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { ArrowRight, Coins, Printer, ShieldCheck, Truck, Users } from "lucide-react";
+import { ArrowRight, FileText, Lightbulb, Printer, ShieldCheck, Truck } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { metaFor } from "@/lib/meta";
 import { formatQar } from "@/lib/pricing/plans";
-import { getSchoolPricing } from "@/lib/store/public-catalog";
+import { getPriceRules, getSchoolPricing } from "@/lib/store/public-catalog";
 
 export const generateMetadata = metaFor("schools");
 
@@ -17,24 +17,21 @@ export default async function SchoolsPage({ params }: { params: Promise<{ locale
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const [t, pricing] = await Promise.all([getTranslations("Schools"), getSchoolPricing()]);
+  const [t, pricing, rules] = await Promise.all([getTranslations("Schools"), getSchoolPricing(), getPriceRules()]);
+  // Pay as you go (owner, 2026-12-02): a team pays for its own report, at the same price as everyone.
+  const reportPrices = Object.values(rules.evaluation.report_qar);
   const isRtl = locale === "ar";
   const arrow = cn("h-4 w-4", isRtl && "-scale-x-100");
 
   // Western digits in both locales (formatQar), interpolated into the copy.
   const steps = ["step1", "step2", "step3", "step4"] as const;
-  const prices: { key: string; title: string; text: string; icon: typeof Coins }[] = [
+  const prices: { key: string; title: string; text: string; icon: typeof Printer }[] = [
+    { key: "idea", title: t("ideaTitle"), text: t("ideaText"), icon: Lightbulb },
     {
-      key: "teamPack",
-      title: t("teamPackTitle"),
-      text: t("teamPackText", { credits: formatQar(pricing.team_pack.credits), qar: formatQar(pricing.team_pack.qar) }),
-      icon: Users,
-    },
-    {
-      key: "classPack",
-      title: t("classPackTitle"),
-      text: t("classPackText", { credits: formatQar(pricing.class_pack.credits), qar: formatQar(pricing.class_pack.qar) }),
-      icon: Coins,
+      key: "report",
+      title: t("reportTitle"),
+      text: t("reportText", { min: formatQar(Math.min(...reportPrices)), max: formatQar(Math.max(...reportPrices)) }),
+      icon: FileText,
     },
     {
       key: "print",
@@ -99,7 +96,7 @@ export default async function SchoolsPage({ params }: { params: Promise<{ locale
             </li>
           ))}
         </ul>
-        <p className="mt-6 max-w-3xl text-sm leading-relaxed text-mutedtext">{t("creditNote")}</p>
+        <p className="mt-6 max-w-3xl text-sm leading-relaxed text-mutedtext">{t("payNote")}</p>
       </section>
 
       {/* Safety */}

@@ -80,3 +80,54 @@ export async function callOllama(opts: {
     running -= 1;
   }
 }
+
+/**
+ * A WAV voice note → its words, on this machine. The model takes the recording
+ * where it takes pictures. Throws ProviderError("unavailable") when the model is
+ * busy, down, or cannot read the recording; gives "" when it heard no speech.
+ */
+export async function transcribeWithOllama(opts: { wavBase64: string; language?: string; timeoutMs?: number; signal?: AbortSignal }): Promise<{ text: string; model: string; latencyMs: number }> {
+  const model = OLLAMA_MODEL();
+  const started = Date.now();
+  if (ollamaBusy()) throw new ProviderError("unavailable", "the local model is busy");
+  running += 1;
+  try {
+    const spoken = opts.language === "ar" ? "Arabic" : opts.language === "en" ? "English" : null;
+    const signals = [AbortSignal.timeout(opts.timeoutMs ?? 45_000), ...(opts.signal ? [opts.signal] : [])];
+    const res = await fetch(`${url()}/api/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model,
+        stream: false,
+        think: false,
+        format: { type: "object", properties: { heard: { type: "boolean" }, text: { type: "string" } }, required: ["heard", "text"] },
+        options: { temperature: 0 },
+        messages: [
+          {
+            role: "system",
+            content:
+              "You write down speech. Answer in JSON. If there is a recording with speech, set heard to true and put the exact words, in the language spoken, in text. If there is no recording or no speech, set heard to false and text to an empty string. Never describe, answer, summarise or translate.",
+          },
+          { role: "user", content: `Write down what is said.${spoken ? ` The speaker is probably speaking ${spoken}.` : ""}`, images: [opts.wavBase64] },
+        ],
+      }),
+      signal: AbortSignal.any(signals),
+      cache: "no-store",
+    }).catch((e: unknown) => {
+      throw new ProviderError("unavailable", e instanceof Error ? e.message : String(e));
+    });
+    if (!res.ok) throw new ProviderError("unavailable", `HTTP ${res.status}`);
+    const body = (await res.json().catch(() => null)) as { message?: { content?: string } } | null;
+    let out: { heard?: unknown; text?: unknown } | null = null;
+    try {
+      out = JSON.parse(body?.message?.content ?? "");
+    } catch {
+      throw new ProviderError("unavailable", "the local model did not answer in the agreed form");
+    }
+    const text = out?.heard === true && typeof out.text === "string" ? out.text.trim() : "";
+    return { text, model, latencyMs: Date.now() - started };
+  } finally {
+    running -= 1;
+  }
+}

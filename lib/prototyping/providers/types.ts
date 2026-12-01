@@ -16,6 +16,8 @@ export type ProviderResult = {
   latencyMs?: number;
   /** The provider's reply exactly as received, for the diagnostic record. */
   rawText?: string;
+  /** Who really answered when the provider goes through the switch (ollama / gemini / claude). */
+  answeredBy?: string;
 };
 
 export interface AnalysisProvider {

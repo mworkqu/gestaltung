@@ -16,6 +16,11 @@
 export type ModelPrice = { in: number; out: number };
 
 const DEFAULT_PRICES: { match: RegExp; price: ModelPrice }[] = [
+  // Anthropic's list prices (the one provider that really bills us). Re-check
+  // at https://www.anthropic.com/pricing when CLAUDE_MODEL changes; a Claude
+  // model not listed here is counted at USD 1 a call by the budget brake.
+  { match: /^claude-opus-5-5/i, price: { in: 4, out: 20 } },
+  { match: /^claude-fable-5-2/i, price: { in: 8, out: 40 } },
   { match: /flash-lite/i, price: { in: 0.1, out: 0.4 } },
   { match: /flash/i, price: { in: 0.3, out: 2.5 } },
   { match: /pro/i, price: { in: 1.25, out: 10 } },

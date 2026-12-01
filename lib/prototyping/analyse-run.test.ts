@@ -103,6 +103,15 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("runAnalysis - provider success", () => {
+  it("meters the call under whoever really answered, so Claude's bill is counted as Claude's", async () => {
+    const t = setup({
+      loadProvider: async () =>
+        provider({ analyse: async () => ({ raw: RAW, model: "claude-opus-5-5", usage: { input: 10, output: 5, total: 15 }, answeredBy: "claude" }) }),
+    });
+    await collect(t.deps);
+    expect(t.usage).toEqual([expect.objectContaining({ provider: "claude", model: "claude-opus-5-5", outcome: "ok" })]);
+  });
+
   it("streams reading -> disciplines -> requirements -> result, then records and meters the run", async () => {
     const t = setup();
     const ev = await collect(t.deps);

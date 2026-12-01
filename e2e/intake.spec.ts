@@ -61,6 +61,9 @@ for (const locale of LOCALES) {
       await yes(page).click();
       await expect(page.getByTestId("intake-print-estimate")).toContainText("190");
       await expect(page.getByTestId("intake-print-estimate")).toContainText("124");
+      // The starting prices for the other two methods sit under it.
+      await expect(page.getByTestId("intake-make-start")).toContainText("400");
+      await expect(page.getByTestId("intake-make-start")).toContainText("300");
       await expectNoHorizontalOverflow(page);
 
       const again = await open(page, "one piece please");

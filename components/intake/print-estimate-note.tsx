@@ -42,3 +42,16 @@ export function PrintEstimateNote({ estimate }: { estimate: PrintEstimate | null
     </div>
   );
 }
+
+/** Where a CNC job and a laser job start — the owner's two starting prices, never a quote. */
+export function MakeStartNote({ start }: { start?: { cnc: number; laser: number } }) {
+  const t = useTranslations("Intake");
+  const locale = useLocale();
+  if (!start) return null;
+  const qar = (n: number) => formatQar(n, locale, { decimals: 0 });
+  return (
+    <p className="text-xs leading-relaxed text-mutedtext" data-testid="intake-make-start">
+      {t("makeStart", { cnc: qar(start.cnc), laser: qar(start.laser) })}
+    </p>
+  );
+}

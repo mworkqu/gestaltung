@@ -9,7 +9,7 @@ export function IntakeFixture() {
   const [outcome, setOutcome] = useState<DoorOutcome | null>(null);
   return (
     <>
-      <IntakeDoor destination="Test provider" onDone={setOutcome} printRule={DEFAULT_QUOTE_RULE} />
+      <IntakeDoor destination="Test provider" onDone={setOutcome} printRule={DEFAULT_QUOTE_RULE} makeStart={{ cnc: 400, laser: 300 }} />
       {outcome && (
         <pre data-testid="intake-outcome" className="tile overflow-x-auto p-4 text-xs" dir="ltr">
           {JSON.stringify(outcome)}

@@ -28,6 +28,7 @@ import {
   type SpeechLang,
   type TranscribeError,
 } from "@/lib/prototyping/voice";
+import { toWav } from "@/lib/prototyping/wav";
 import { captchaHeaders, guestCaptchaToken } from "@/components/prototyping/guest-captcha";
 import { GhostButton, SoftButton, selectClass } from "@/components/prototyping/ui";
 import { cn } from "@/lib/utils";
@@ -254,9 +255,12 @@ export function Dictation({
     setPhase("transcribing");
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    // A short note goes as WAV, which our own machine can read (lib/prototyping/wav.ts).
+    const wav = await toWav(audio, MAX_AUDIO_BYTES);
     const ext = (audio.type.split("/")[1] ?? "webm").split(";")[0];
     const body = new FormData();
-    body.append("audio", audio, name ?? `voice-note.${ext}`);
+    if (wav) body.append("audio", wav, "voice-note.wav");
+    else body.append("audio", audio, name ?? `voice-note.${ext}`);
     body.append("language", whisperLang(lang));
     if (projectId) body.append("projectId", projectId);
     try {

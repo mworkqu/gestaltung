@@ -165,13 +165,13 @@
 
 ## Terms — English
 
-**Last updated: 24 October 2026**
+**Last updated: 2 December 2026**
 
 **1. Acceptance.** By using gestaltung360.com or placing an order, you accept these terms. If you do not accept them, do not use the site.
 
 **2. Who may order.** You must be 18 or older. Children under 18 may not order.
 
-**3. What we offer.** (a) An online store for electronics, sensors, motors, 3D-printing supplies and hardware. (b) Custom manufacturing from your files (3D printing, CNC, laser cutting, EDM) in our Lusail studio; larger CNC or sheet-metal jobs are quoted case by case. (c) A paid CAD drawing service with fixed tiers, delivered as STEP or IGES. (d) A "Turn an idea into a product" planning tool (the parts list is free; wiring diagrams and 3D models cost credits).
+**3. What we offer.** (a) An online store for electronics, sensors, motors, 3D-printing supplies and hardware. (b) Custom manufacturing from your files (3D printing, CNC, laser cutting, EDM) in our Lusail studio; larger CNC or sheet-metal jobs are quoted case by case. (c) A paid CAD drawing service with fixed tiers, delivered as STEP or IGES. (d) A "Turn an idea into a product" planning tool. Describing your idea and reading its summary costs nothing. A full project report for the idea is a paid service (section 13A).
 
 **4. Orders.** An order is binding once we confirm it on WhatsApp. Until then it is a request only.
 
@@ -187,11 +187,13 @@
 
 **10. CAD drawings.** Files are delivered after payment. You own the final files. We may show non-confidential work in our portfolio unless you tell us not to.
 
-**11. The planning tool and AI.** The tool uses Google Gemini for text and Groq Whisper for voice. Results are provided "as is". They are guidance, not engineering certification. You must check any circuit or design before you build or order it. We are not responsible for loss or injury from using the output without checking.
+**11. The planning tool and AI.** The tool uses AI. Text may be read by a model on our own computer, by Google Gemini or by Anthropic Claude. Voice notes are turned into text on our own computer or by Groq Whisper. Results are provided "as is". They are guidance, not engineering certification. You must check any circuit or design before you build or order it. We are not responsible for loss or injury from using the output without checking.
 
 **12. Projects and accounts.** Guest projects are stored in your browser. Clearing your browser can delete them. Projects saved to an account are stored by us.
 
 **13. Credits.** You may earn credits from orders. Credits have no cash value. They are non-transferable. They expire after 30 days, including the QAR 20 redemption. We may withdraw credits at any time, especially in case of abuse.
+
+**13A. Project report.** (a) The price of a project report depends on the size of the project and is shown before you pay. (b) The report is a page in your account. It lists the parts with our store prices on the day you open it, and the cost of each further step we can price. (c) A price marked "estimate" or "starting price" is not a quote. It becomes binding only when our engineer confirms it in writing. A step with no price shown is quoted by our engineer. (d) Store prices and availability can change after the report is opened. (e) If you order the report's parts from us, or have the project made by us, within 30 days of paying for the report, we take the price of the report off that order. It applies once, to one order worth at least the price of the report, and has no cash value. (f) The report is a plan, not a tested product. You are responsible for building and using what it describes, unless we build and test it for you.
 
 **14. Acceptable use.** Do not upload unlawful content, malware or files you have no right to use. Do not misuse the AI tool or try to break the site. We may suspend access.
 
@@ -207,13 +209,13 @@
 
 ## الشروط والأحكام — العربية
 
-**آخر تحديث: 24 أكتوبر 2026**
+**آخر تحديث: 2 ديسمبر 2026**
 
 **1. القبول.** باستخدامك موقع gestaltung360.com أو بتقديم طلب، فأنت توافق على هذه الشروط. إذا لم توافق عليها فلا تستخدم الموقع.
 
 **2. من يحق له الطلب.** يجب أن يكون عمرك 18 عامًا أو أكثر. لا يجوز لمن هم دون 18 عامًا تقديم الطلبات.
 
-**3. ما نقدّمه.** (أ) متجر إلكتروني للإلكترونيات والحسّاسات والمحرّكات ومستلزمات الطباعة ثلاثية الأبعاد والعدد والأدوات. (ب) تصنيع مخصّص من ملفاتك (طباعة ثلاثية الأبعاد، وقطع بالتحكم الرقمي CNC، وقطع بالليزر، وقطع بالتفريغ الكهربائي EDM) في استوديو لوسيل لدينا؛ وتُسعَّر أعمال CNC والصفائح المعدنية الأكبر حسب كل حالة. (ج) خدمة رسم هندسي (CAD) مدفوعة بباقات ثابتة، وتُسلَّم بصيغة STEP أو IGES. (د) أداة تخطيط (قائمة القطع مجانية، وتكلّف مخططات التوصيل والنماذج ثلاثية الأبعاد رصيدًا) بعنوان "حوّل فكرتك إلى منتج".
+**3. ما نقدّمه.** (أ) متجر إلكتروني للإلكترونيات والحسّاسات والمحرّكات ومستلزمات الطباعة ثلاثية الأبعاد والعدد والأدوات. (ب) تصنيع مخصّص من ملفاتك (طباعة ثلاثية الأبعاد، وقطع بالتحكم الرقمي CNC، وقطع بالليزر، وقطع بالتفريغ الكهربائي EDM) في استوديو لوسيل لدينا؛ وتُسعَّر أعمال CNC والصفائح المعدنية الأكبر حسب كل حالة. (ج) خدمة رسم هندسي (CAD) مدفوعة بباقات ثابتة، وتُسلَّم بصيغة STEP أو IGES. (د) أداة تخطيط بعنوان "حوّل فكرتك إلى منتج". وصف فكرتك وقراءة ملخّصها بلا مقابل. أما التقرير الكامل للمشروع فخدمة مدفوعة (البند 13أ).
 
 **4. الطلبات.** يصبح الطلب ملزمًا عندما نؤكده على واتساب. وقبل ذلك يُعدّ مجرد طلب.
 
@@ -229,11 +231,13 @@
 
 **10. الرسومات الهندسية (CAD).** تُسلَّم الملفات بعد الدفع. الملفات النهائية ملكك. ويجوز لنا عرض الأعمال غير السرّية في معرض أعمالنا ما لم تخبرنا بخلاف ذلك.
 
-**11. أداة التخطيط والذكاء الاصطناعي.** تستخدم الأداة Google Gemini للنصوص وGroq Whisper للصوت. تُقدَّم النتائج "كما هي". هي إرشاد وليست اعتمادًا هندسيًا. عليك التحقق من أي دائرة كهربائية أو تصميم قبل تنفيذه أو شراء مكوناته. لا نتحمل مسؤولية أي خسارة أو إصابة ناتجة عن استخدام المخرجات دون تحقق.
+**11. أداة التخطيط والذكاء الاصطناعي.** تستخدم الأداة الذكاء الاصطناعي. قد يقرأ النص نموذج يعمل على حاسوبنا، أو Google Gemini، أو Anthropic Claude. وتُحوَّل الملاحظات الصوتية إلى نص على حاسوبنا أو عبر Groq Whisper. تُقدَّم النتائج "كما هي". هي إرشاد وليست اعتمادًا هندسيًا. عليك التحقق من أي دائرة كهربائية أو تصميم قبل تنفيذه أو شراء مكوناته. لا نتحمل مسؤولية أي خسارة أو إصابة ناتجة عن استخدام المخرجات دون تحقق.
 
 **12. المشاريع والحسابات.** تُحفظ مشاريع الزائر في متصفحك، وقد يؤدي مسح بيانات المتصفح إلى حذفها. أما المشاريع المحفوظة في حساب فنحن من يخزّنها.
 
 **13. الرصيد (الكريدت).** قد تكسب رصيدًا من طلباتك. لا قيمة نقدية للرصيد، ولا يجوز تحويله إلى شخص آخر. يمكن استبدال الرصيد بخصم 20 ريالًا قطريًا على طلب خلال 30 يومًا، وبعدها تنتهي صلاحيته. ويجوز لنا سحب الرصيد في أي وقت، خصوصًا عند إساءة الاستخدام.
+
+**13أ. تقرير المشروع.** (أ) يعتمد سعر تقرير المشروع على حجم المشروع، ويُعرض قبل الدفع. (ب) التقرير صفحة في حسابك، تعرض القطع بأسعار متجرنا في يوم فتحها، وتكلفة كل خطوة إضافية نستطيع تسعيرها. (ج) السعر الموسوم بكلمة "تقدير" أو "سعر البداية" ليس عرض سعر، ولا يصبح ملزمًا إلا بعد أن يؤكده مهندسنا كتابةً. والخطوة التي لا يظهر لها سعر يسعّرها مهندسنا. (د) قد تتغير أسعار المتجر وتوفّر القطع بعد فتح التقرير. (هـ) إذا طلبت قطع التقرير منا، أو صنّعت المشروع لدينا، خلال 30 يومًا من دفع ثمن التقرير، نخصم ثمن التقرير من ذلك الطلب. يُطبَّق الخصم مرة واحدة، على طلب واحد لا تقل قيمته عن ثمن التقرير، ولا قيمة نقدية له. (و) التقرير خطة وليس منتجًا مُجرَّبًا. أنت المسؤول عن بناء ما يصفه واستخدامه، ما لم نبنه ونجرّبه لك.
 
 **14. الاستخدام المقبول.** لا ترفع محتوى مخالفًا للقانون أو برمجيات خبيثة أو ملفات لا تملك حق استخدامها. لا تُسئ استخدام أداة الذكاء الاصطناعي ولا تحاول تعطيل الموقع. ويجوز لنا إيقاف الوصول.
 
@@ -251,7 +255,7 @@
 
 ## Privacy — English
 
-**Last updated: 3 October 2026**
+**Last updated: 2 December 2026**
 
 **1. Who is responsible.** Gestaltung for Trading and Services W.L.L (C.R. 236988), Rafal Tower, Lusail, Qatar. We follow Qatar's Personal Data Privacy Protection Law No. 13 of 2016.
 
@@ -273,7 +277,7 @@
 - Resend: sending email.
 - Google Analytics 4: analytics, after cookie consent.
 - Google Drive and Shopify CDN: product photos.
-- Google Gemini and Groq Whisper: the planning tool's text and voice features. Your input is sent to them when you use those features.
+- Google Gemini, Anthropic Claude and Groq Whisper: the planning tool's text and voice features. Your input may be sent to them when you use those features. Where our own computer does the work, it is sent to none of them.
 - Partners: when a job needs a partner, they receive only the files and details needed to make your part.
 
 **5. We do not sell your data.** We never sell it and never rent it.
@@ -299,7 +303,7 @@
 
 ## الخصوصية — العربية
 
-**آخر تحديث: 3 أكتوبر 2026**
+**آخر تحديث: 2 ديسمبر 2026**
 
 **1. الجهة المسؤولة.** جستالتونج للتجارة والخدمات ذ.م.م (سجل تجاري 236988)، برج رافال، لوسيل، قطر. نلتزم بقانون حماية خصوصية البيانات الشخصية القطري رقم 13 لسنة 2016.
 
@@ -321,7 +325,7 @@
 - Resend: إرسال البريد الإلكتروني.
 - Google Analytics 4: التحليلات، بعد الموافقة على ملفات تعريف الارتباط.
 - Google Drive وShopify CDN: صور المنتجات.
-- Google Gemini وGroq Whisper: ميزتا النص والصوت في أداة التخطيط، وتُرسَل مدخلاتك إليهما عند استخدام هاتين الميزتين.
+- Google Gemini وAnthropic Claude وGroq Whisper: ميزتا النص والصوت في أداة التخطيط، وقد تُرسَل مدخلاتك إليها عند استخدام هاتين الميزتين. وحين يؤدي حاسوبنا العمل لا تُرسَل إلى أي منها.
 - الشركاء: عندما يحتاج العمل إلى شريك، لا يتلقى إلا الملفات والتفاصيل اللازمة لتصنيع قطعتك.
 
 **5. لا نبيع بياناتك.** لا نبيعها ولا نؤجّرها.

@@ -1,4 +1,4 @@
-**Last updated: 3 October 2026**
+**Last updated: 2 December 2026**
 
 **1. Who is responsible.** Gestaltung for Trading and Services W.L.L (C.R. 236988), Rafal Tower, Lusail, Qatar. We follow Qatar's Personal Data Privacy Protection Law No. 13 of 2016.
 
@@ -20,7 +20,7 @@
 - Resend: sending email.
 - Google Analytics 4: analytics, after cookie consent.
 - Google Drive and Shopify CDN: product photos.
-- Google Gemini and Groq Whisper: the planning tool's text and voice features. Your input is sent to them when you use those features.
+- Google Gemini, Anthropic Claude and Groq Whisper: the planning tool's text and voice features. Your input may be sent to them when you use those features. Where our own computer does the work, it is sent to none of them.
 - Partners: when a job needs a partner, they receive only the files and details needed to make your part.
 
 **5. We do not sell your data.** We never sell it and never rent it.

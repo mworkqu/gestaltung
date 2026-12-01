@@ -7,9 +7,8 @@
 //   ADMIN        namespaces only the owner's dashboard reads.
 //   RETIRED      namespaces of pages that are no longer reachable (/tokens is
 //                redirected, the credit notes are admin-only or reworded here).
-//   WAITING      the school and partner offers. They are sold as credit packs;
-//                what replaces them is the owner's decision, not a wording fix.
-//                This list may only shrink.
+//   WAITING      empty since 2026-12-02: the school and partner offers are
+//                pay as you go (owner), like everyone else. Keep it empty.
 //   ALLOWED      single keys where the word means something else ("plan a
 //                product" is a verb; Google's "free tier" in the consent text).
 import { describe, expect, it } from "vitest";
@@ -22,8 +21,8 @@ const ADMIN = [
   "DashboardNav", "Discounts", "Notifications", "Payment", "PrintReward", "QuickEntry", "Safety", "SchoolsAdmin",
 ];
 const RETIRED = ["Credits", "Tokens", "PriceInvite"];
-const WAITING = ["Schools", "SchoolClasses", "Institutions", "Partners"];
-const WAITING_KEYS = ["Meta.partnersAcceleratorsDescription"];
+const WAITING: string[] = [];
+const WAITING_KEYS: string[] = [];
 const ALLOWED_KEYS = [
   // Admin-only since 2026-12-01 (StepPanel.canRequest); kept for the admin's own view.
   "Engineering.stepCost", "Engineering.getTokens", "Engineering.err_no_tokens",
@@ -70,7 +69,7 @@ describe("words a customer never sees", () => {
   });
 
   it("the waiting list only shrinks", () => {
-    expect(WAITING).toEqual(["Schools", "SchoolClasses", "Institutions", "Partners"]);
-    expect(WAITING_KEYS).toEqual(["Meta.partnersAcceleratorsDescription"]);
+    expect(WAITING).toEqual([]);
+    expect(WAITING_KEYS).toEqual([]);
   });
 });

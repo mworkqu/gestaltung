@@ -97,7 +97,7 @@ describe("sizes", () => {
 describe("the owner's edit form", () => {
   const good = {
     report_spark: "10", report_build: "30", report_lab: "50", report_launch: "75",
-    circuit_report: "10", engineer_hour: "250", credit_days: "30",
+    circuit_report: "10", engineer_hour: "250", credit_days: "30", cnc_start: "400", laser_start: "300",
     exp_spark_min: "500", exp_spark_max: "1000", exp_build_min: "1000", exp_build_max: "5000",
     exp_lab_min: "5000", exp_lab_max: "10000", exp_launch_min: "10000", exp_launch_max: "",
   };
@@ -106,6 +106,7 @@ describe("the owner's edit form", () => {
     const r = checkEvaluationEdit(good, true);
     expect(r.ok && r.prices.report_qar).toEqual({ spark: 10, build: 30, lab: 50, launch: 75 });
     expect(r.ok && r.expected?.launch).toEqual({ min: 10000, max: null });
+    expect(r.ok && [r.prices.cnc_start_qar, r.prices.laser_start_qar]).toEqual([400, 300]);
     // What it saves reads back unchanged.
     if (r.ok) expect(readEvaluationSettings(r.prices, { expected_qar: r.expected }).report_qar.launch).toBe(75);
   });
@@ -116,7 +117,7 @@ describe("the owner's edit form", () => {
   });
 
   it("leaves the expected amounts alone when they are not on the form", () => {
-    const r = checkEvaluationEdit({ report_spark: "10", report_build: "25", report_lab: "50", report_launch: "50", circuit_report: "10", engineer_hour: "250", credit_days: "30" }, false);
+    const r = checkEvaluationEdit({ report_spark: "10", report_build: "25", report_lab: "50", report_launch: "50", circuit_report: "10", engineer_hour: "250", credit_days: "30", cnc_start: "400", laser_start: "300" }, false);
     expect(r.ok && r.expected).toBeNull();
   });
 });
