@@ -16,7 +16,8 @@ import type { DbClient } from "@/lib/supabase/db";
 import { callCostUsd } from "@/lib/ai/prices";
 import { logUsage, quota } from "@/lib/ai/usage";
 import { callFingerprint } from "./call-fingerprint";
-import { callGemini, geminiConfigured } from "./providers/gemini-client";
+import type { callGemini } from "./providers/gemini-client";
+import { callModel, providerOrder, type ModelProvider } from "./providers/model-router";
 import { ProviderError, type TokenUsage } from "./providers/types";
 
 export type CallFeature = "netlist" | "electronics" | "cad" | "studio" | "billing";
@@ -62,7 +63,9 @@ export async function validatedCall<T>(opts: {
   reuse?: boolean;
 }): Promise<CallResult<T>> {
   const { supabase, projectId, feature, step, userId } = opts;
-  const caller = opts.caller ?? callGemini;
+  // Which providers may answer, in order (AI_PROVIDERS; default: Gemini only).
+  // An injected caller (tests) stands in for the whole list.
+  const order: ModelProvider[] = opts.caller ? ["gemini"] : providerOrder();
 
   // One fingerprint for the whole call, including the retry: it names the
   // request, not the attempt, so the row a retry finally answered is found by
@@ -100,18 +103,25 @@ export async function validatedCall<T>(opts: {
     }
   }
 
-  if (!opts.caller && !geminiConfigured()) return { ok: false, error: "unavailable", problems: [] };
-  if ((await quota(supabase, "gemini")).paused) {
-    await logUsage(supabase, { userId, provider: "gemini", projectId, feature, step, outcome: "blocked", errorCode: "paused" });
-    return { ok: false, error: "paused", problems: [] };
+  if (!order.length) return { ok: false, error: "unavailable", problems: [] };
+  // The daily guard is Gemini's (its unpaid allowance). When it is reached,
+  // Gemini is left out; the call is refused only if nothing else is listed.
+  const skip: ModelProvider[] = [];
+  if (order.includes("gemini") && (await quota(supabase, "gemini")).paused) {
+    skip.push("gemini");
+    if (order.every((p) => p === "gemini")) {
+      await logUsage(supabase, { userId, provider: "gemini", projectId, feature, step, outcome: "blocked", errorCode: "paused" });
+      return { ok: false, error: "paused", problems: [] };
+    }
   }
+  const caller = opts.caller ?? ((o: Parameters<ModelCaller>[0]) => callModel(o, { order, skip }));
 
-  const record = async (row: { model: string | null; attempt: number; rawText: string | null; raw: unknown; parsed: unknown; outcome: "ok" | "invalid" | "error"; errors: string[] }) => {
+  const record = async (row: { provider: ModelProvider; model: string | null; attempt: number; rawText: string | null; raw: unknown; parsed: unknown; outcome: "ok" | "invalid" | "error"; errors: string[] }) => {
     if (!projectId) return; // analysis_runs rows belong to a project
     const base = {
       project_id: projectId,
       feature,
-      provider: "gemini",
+      provider: row.provider,
       model: row.model,
       attempt: row.attempt,
       raw_text: row.rawText,
@@ -152,6 +162,7 @@ export async function validatedCall<T>(opts: {
     let rawText: string | null = null;
     let raw: unknown = null;
     let value: T | null = null;
+    let provider: ModelProvider = "gemini";
     try {
       const r = await caller({
         system: opts.system,
@@ -166,18 +177,20 @@ export async function validatedCall<T>(opts: {
       rawText = r.rawText;
       raw = r.raw;
       model = r.model;
+      provider = (r as { provider?: ModelProvider }).provider ?? "gemini";
       ({ value, errors } = opts.validate(r.raw, attempt));
     } catch (e) {
-      const err = e as ProviderError & { usage?: TokenUsage; latencyMs?: number; rawText?: string; model?: string };
+      const err = e as ProviderError & { usage?: TokenUsage; latencyMs?: number; rawText?: string; model?: string; provider?: ModelProvider };
+      provider = err.provider ?? "gemini";
       usage = err.usage;
       latencyMs = err.latencyMs;
       rawText = err.rawText ?? null;
       model = err.model ?? model;
       errors = [err.reason === "malformed" ? "the answer was not valid JSON" : err.message];
       if (e instanceof ProviderError && e.reason !== "malformed") {
-        await record({ model, attempt, rawText, raw: null, parsed: null, outcome: "error", errors });
+        await record({ provider, model, attempt, rawText, raw: null, parsed: null, outcome: "error", errors });
         await logUsage(supabase, { userId,
-          provider: "gemini", model, projectId, feature, step,
+          provider, model, projectId, feature, step,
           promptTokens: usage?.input, completionTokens: usage?.output, totalTokens: usage?.total,
           latencyMs, outcome: "error", errorCode: e.reason,
         });
@@ -185,11 +198,11 @@ export async function validatedCall<T>(opts: {
       }
     }
     await logUsage(supabase, { userId,
-      provider: "gemini", model, projectId, feature, step,
+      provider, model, projectId, feature, step,
       promptTokens: usage?.input, completionTokens: usage?.output, totalTokens: usage?.total,
       latencyMs, outcome: value ? "ok" : "error", errorCode: value ? null : "invalid",
     });
-    await record({ model, attempt, rawText, raw, parsed: value, outcome: value ? "ok" : "invalid", errors: value ? [] : errors });
+    await record({ provider, model, attempt, rawText, raw, parsed: value, outcome: value ? "ok" : "invalid", errors: value ? [] : errors });
     addSpend(usage, model);
     if (value) return { ok: true, value, model, spend };
     console.warn(`[${feature}] attempt ${attempt} rejected: ${errors.join("; ")}`);

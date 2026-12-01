@@ -28,11 +28,14 @@ import { isMissingFunction } from "@/lib/supabase/errors";
 // rejects it — logUsage only warns, so the user's call is never affected.
 export type Feature = "analyse" | "netlist" | "transcribe" | "electronics" | "firmware" | "cad" | "studio" | "billing";
 
+/** Who answered a call. "ollama" (this machine) and "claude" have no daily guard here, so they are not ProviderIds. */
+export type UsageProvider = ProviderId | "ollama" | "claude";
+
 export type UsageRow = {
   /** The caller's id, already verified by the route with auth.getUser(). When
    *  absent (older callers) logUsage looks it up once on `supabase`. */
   userId?: string | null;
-  provider: ProviderId;
+  provider: UsageProvider;
   model?: string | null;
   projectId?: string | null;
   feature: Feature;

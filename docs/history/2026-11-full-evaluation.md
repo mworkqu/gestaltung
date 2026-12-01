@@ -72,3 +72,11 @@ Same branch. No migration in this round.
 - The case design is still gated by the old rules in the database; a customer without a balance is told to message us.
 - Balances people already hold still work silently; nothing was deleted.
 - The engineer's STEP file request (priced in tokens) is now admin-only.
+
+# Round 4: the AI provider switch (2026-12-01)
+
+- `lib/prototyping/providers/model-router.ts`: `AI_PROVIDERS` is an ordered list (`ollama`, `gemini`, `claude`). Default `gemini`, so nothing changes until the owner sets it. A busy, down or rate-limited provider is skipped.
+- `ollama-client.ts`: the model on the owner's Mac (default `gemma4:12b`), one request at a time; a second request goes to the next provider. Verified with one real call.
+- `claude-client.ts`: the paid slot (Anthropic SDK, structured outputs, default `claude-opus-5-5`). Reached only when `claude` is in `AI_PROVIDERS` **and** `ANTHROPIC_API_KEY` is set.
+- `validatedCall` records which provider answered. Gemini's daily guard now only removes Gemini from the list.
+- Not routed yet: the brief analysis (`/api/analyse`) and voice transcription keep their own providers.
