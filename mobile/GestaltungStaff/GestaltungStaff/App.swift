@@ -1,4 +1,6 @@
+import CoreImage
 import SwiftUI
+import Vision
 
 // The whole app: sign in, then New item (photograph what has just arrived and
 // send it to the Mac) and three lists — Meetings, Jobs, Shelf.
@@ -270,6 +272,11 @@ private let conditions = [("new", "New"), ("good", "Good"), ("used", "Used"), ("
 struct NewItem: View {
     let model: Model
     @State private var photo: Data?
+    /// The photo as taken, kept only while the one shown has had its
+    /// background removed, so the employee can go back to it.
+    @State private var original: Data?
+    /// Counts photos, so a slow background removal cannot replace a newer one.
+    @State private var shot = 0
     @State private var name = ""
     @State private var condition = ""
     @State private var qty = 1
@@ -299,6 +306,17 @@ struct NewItem: View {
                     }
                 } footer: {
                     if sentNote { Label("Sent to the Mac.", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                }
+
+                if original != nil {
+                    Section {
+                        Button("Keep the background") {
+                            photo = original
+                            original = nil
+                        }
+                    } footer: {
+                        Text("The background was removed on this phone. If part of the item is missing, keep the background or take it again.")
+                    }
                 }
 
                 if photo != nil {
@@ -376,7 +394,7 @@ struct NewItem: View {
             .fullScreenCover(isPresented: $camera) {
                 Camera { image in
                     camera = false
-                    if let image { photo = shrink(image) }
+                    if let image { took(image) }
                 }
                 .ignoresSafeArea()
             }
@@ -393,7 +411,7 @@ struct NewItem: View {
         // The simulator has no camera: a drawn stand-in, so the rest of the
         // screen can still be checked. Not in the build that ships.
         let size = CGSize(width: 1200, height: 900)
-        photo = shrink(UIGraphicsImageRenderer(size: size).image { ctx in
+        took(UIGraphicsImageRenderer(size: size).image { ctx in
             UIColor.systemGray4.setFill()
             ctx.fill(CGRect(origin: .zero, size: size))
             UIColor.systemGray.setFill()
@@ -404,6 +422,22 @@ struct NewItem: View {
         #endif
     }
 
+    /// Show the photo at once, then swap in the same photo with its
+    /// background removed, if this phone can find the item in it.
+    private func took(_ image: UIImage) {
+        shot += 1
+        let mine = shot
+        original = nil
+        photo = shrink(image)
+        Task {
+            guard let cut = await liftSubject(image), let jpeg = shrink(cut) else { return }
+            // Taken again, sent or thrown away meanwhile: leave it alone.
+            guard mine == shot, photo != nil else { return }
+            original = photo
+            photo = jpeg
+        }
+    }
+
     private func send() {
         guard let jpeg = photo else { return }
         sending = true
@@ -412,6 +446,8 @@ struct NewItem: View {
                                 qty: min(max(qty, 1), 100_000), comment: comment.trimmingCharacters(in: .whitespacesAndNewlines)) {
                 // The Mac has it: let go of the only copy and start clean.
                 photo = nil
+                original = nil
+                shot += 1
                 name = ""
                 condition = ""
                 qty = 1
@@ -434,6 +470,30 @@ private func shrink(_ image: UIImage) -> Data? {
     return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.7) { _ in
         image.draw(in: CGRect(origin: .zero, size: size))
     }
+}
+
+/// The item in a photo on a plain white background, cut out by the phone
+/// itself (the same thing as lifting a subject in Photos). Nothing is sent
+/// anywhere to do it, and it adds nothing to the app's size. Nil when the phone
+/// finds no clear item, or cannot do this at all (the simulator).
+private func liftSubject(_ image: UIImage) async -> UIImage? {
+    await Task.detached(priority: .userInitiated) { () -> UIImage? in
+        // Upright and no larger than what is sent, so the cut-out is quick.
+        guard let data = shrink(image), let cg = UIImage(data: data)?.cgImage else { return nil }
+        let request = VNGenerateForegroundInstanceMaskRequest()
+        let handler = VNImageRequestHandler(cgImage: cg)
+        do {
+            try handler.perform([request])
+            guard let found = request.results?.first, !found.allInstances.isEmpty else { return nil }
+            let buffer = try found.generateMaskedImage(ofInstances: found.allInstances, from: handler, croppedToInstancesExtent: false)
+            let item = CIImage(cvPixelBuffer: buffer)
+            let onWhite = item.composited(over: CIImage(color: .white).cropped(to: item.extent))
+            guard let out = CIContext().createCGImage(onWhite, from: item.extent) else { return nil }
+            return UIImage(cgImage: out)
+        } catch {
+            return nil
+        }
+    }.value
 }
 
 /// The system camera. A photo taken this way is handed to the app and is not

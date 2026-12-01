@@ -8,11 +8,20 @@ still correct step by step. This file records only what is **different** when
 Vercel is not there at all, because WORKER.md was written for a world where
 Vercel stayed as the fallback.
 
-> **Resolved 2026-12-01.** All six now run on the Mac under launchd; the gap
-> this section describes lasted about a week. `ops/mac/CRONS.md` is the current
-> authority on what runs when. The rest of this file is kept as the record of
-> what Vercel's departure actually broke, and why the Voltaat job was rebuilt
-> rather than copied.
+> **Corrected 2026-12-02 — the premise of this file is wrong.** It assumes
+> nothing was firing the jobs after Vercel left. In fact the Mac Mini **worker**
+> has been running all eight of them on its own schedules since **2026-11-18**,
+> before this file was written. There was no gap.
+>
+> The "Resolved 2026-12-01" note that stood here was also wrong: it recorded five
+> launchd agents being added to close a gap that did not exist. They duplicated
+> the worker, four jobs ran twice on 2026-12-01, and the agents were removed on
+> 2026-12-02. `ops/mac/CRONS.md` has that story and is the authority on what runs
+> when.
+>
+> What stays true below: what Vercel's departure stopped *in Vercel*, and why the
+> Voltaat job was rebuilt rather than copied. Read section 1 as "what Vercel
+> stopped doing", not as "what stopped happening".
 
 ## 1. What stopped the moment Vercel went away
 
