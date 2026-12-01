@@ -1,33 +1,78 @@
-# The 6 crons in vercel.json — all scheduled on the Mac since 2026-12-01
+# The 6 crons in vercel.json — the Mac Mini **worker** runs them
+
+**Do not install launchd agents for these. The worker already runs them.**
 
 Vercel ran these for us and injected the `Authorization: Bearer $CRON_SECRET`
-header itself. When we left Vercel nothing called them, so for a week **none of
-them ran** — which is why meeting reminders never arrived: they ride on the
-daily `notifications` job.
+header itself. When we left Vercel it looked as though nothing called them. That
+was wrong, and this file said so for a day.
 
-All six now run on this Mac under launchd:
+The `gestaltung-worker-1` container has been running all eight jobs on its own
+node-cron schedules, in Asia/Qatar, **since 2026-11-18** — two weeks before
+anyone wrote this down. Its startup log lists them:
 
-| Label | Script | Qatar time |
+| Job | Worker schedule (Qatar) |
+|---|---|
+| `supplier-refresh` | 05:00 daily |
+| `voltaat-sync` | 06:00 daily |
+| `delivery-promises` | 07:00 daily |
+| `notifications` | 07:30 daily |
+| `anonymous-cleanup` | 08:00 Sundays |
+| `youtube-retire` | 10:00 daily |
+| `cc-payments-expire` | hourly |
+| `cc-weekly-progress` | 09:00 Sundays |
+
+Each scheduled run first reads `store_settings.worker`; it is `{"enabled": true}`,
+so they run. Runs are `noOverlap` and carry a dedupe window, so the worker will
+not run a job on top of itself.
+
+    docker logs gestaltung-worker-1 | grep '"msg":"scheduled"'   # what it scheduled
+    docker logs --since 24h gestaltung-worker-1 | grep '"job start"'
+
+## The launchd agents added on 2026-12-01, and removed on 2026-12-02
+
+Believing the documentation ("the worker is built but OFF, migration 0111 not
+run"), five launchd agents were added for `supplier-refresh`,
+`delivery-promises`, `notifications`, `anonymous-cleanup` and `youtube-retire`.
+They duplicated the worker exactly. On 2026-12-01 four jobs demonstrably ran
+twice, a minute apart:
+
+| Job | Worker | launchd |
 |---|---|---|
-| `com.gestaltung.cron.supplier-refresh` | `cron-job.sh supplier-refresh` | 05:00 daily |
-| `com.gestaltung.cron.delivery-promises` | `cron-job.sh delivery-promises` | 07:00 daily |
-| `com.gestaltung.cron.notifications` | `cron-job.sh notifications` | 07:30 daily |
-| `com.gestaltung.cron.anonymous-cleanup` | `cron-job.sh anonymous-cleanup` | 08:00 Sundays |
-| `com.gestaltung.cron.youtube-retire` | `cron-job.sh youtube-retire` | 10:00 daily |
-| `com.gestaltung.cron.voltaat` | `cron-voltaat.sh` | hourly, minute :20–:39 |
+| `supplier-refresh` | 05:00 | 05:01 — **both did real work**: 9 Mouser + 25 DigiKey requests on the second pass |
+| `delivery-promises` | 07:00 | 07:00 — both `checked:0`, so no customer was emailed twice. Luck, not design |
+| `notifications` | 07:30 | 07:30 — outbox-backed, so the repeat was harmless |
+| `youtube-retire` | 10:00 | 10:00 — both `stopped:"setup"`, nothing configured |
 
-Install or re-install the five with `7-start-crons.command` (re-running it is
-safe). Voltaat keeps its own installer, `5-start-voltaat-cron.command`, because
-its schedule and its outside-request budget are its own.
+`supplier-refresh` has a 20 h guard and it did **not** save us: the two runs
+started a minute apart, so the first had not yet written its `ok` row when the
+second checked. The quota was spent twice. `delivery-promises` has no guard at
+all — the first day an open order's lead time changes, that customer would have
+received two emails.
 
-Stop one:
+The five agents were booted out and their plists moved to
+`logs/removed-*.plist.bak` on 2026-12-02. **`cron-job.sh` and
+`7-start-crons.command` are kept in this folder but are not installed**: they are
+the fallback if the worker is ever retired, not something to run beside it.
 
-    launchctl bootout gui/$(id -u)/com.gestaltung.cron.<name>
+## Still scheduled on this Mac, and both are duplicates
 
-Each job writes one line per firing to `logs/cron-<name>.log`, with the secret
-stripped from whatever the route echoes back. `cron-job.sh` calls the local
-server on `127.0.0.1:3000`, so a job still runs when the Cloudflare tunnel is
-down. A firing missed because the Mac was asleep is skipped, not queued.
+`launchctl list | grep com.gestaltung.cron` still shows two agents that were not
+added by that session and were left alone deliberately:
+
+- **`com.gestaltung.cron.voltaat`** (hourly, minute :20–:39, since 2026-11-24).
+  The worker also runs `voltaat-sync`, daily at 06:00. Both have been hitting
+  Voltaat since 24 November. This is a better explanation of the 429 refusals
+  recorded below than the one written at the time. Removing the agent would drop
+  Voltaat to one pass a day, which is a behaviour change, so it needs a decision
+  rather than a quiet deletion.
+- **`com.gestaltung.cron.supplier`** — origin unknown; it is not `supplier-refresh`
+  and nothing in this repository creates it. Worth identifying before it is
+  trusted or removed.
+
+Note also that the deployed worker is an **older build**: it schedules
+`voltaat-sync` daily at 06:00, while `lib/cron/jobs.ts` on the branch now says
+hourly at :23. Whatever the worker is running was built on or before
+2026-11-29. Rebuild it before relying on any recent change to a job.
 
 Schedules below are as written in vercel.json (UTC). Qatar is UTC+3, so a launchd
 `StartCalendarInterval` hour = UTC hour + 3.
@@ -63,19 +108,18 @@ is gone either way.
 Before it was set they would have done their database work and failed to send
 silently — check it is still there before trusting an email job.
 
-## First run, 2026-12-01
+## The one hand-fired run, 2026-12-01
 
-`notifications` was fired by hand to prove the wiring: `HTTP 200`, and
+`notifications` was fired by hand through `cron-job.sh` to prove that script's
+wiring: `HTTP 200`, and
 `{"claimed":0,"sent":0,"failed":0,"skipped":0,"meetings":{"tomorrow":0,...}}` —
-nothing was queued, so nothing was sent, and the `meetings` block confirms the
-reminders ride on this job. The outbox was checked for queued rows first: firing it
-blind could have sent a week's backlog at once.
+nothing was queued, so nothing was sent. The outbox was checked for queued rows
+first, since firing it blind could have sent a backlog at once.
 
-The other four were deliberately **not** test-fired. `delivery-promises` emails real
-customers, `youtube-retire` deletes videos, and running `supplier-refresh` would have
-started its 20 h guard and made the next morning's slot skip itself. All five share
-`cron-job.sh`, the same secret and the same auth path, so the one green run covers
-the wiring for all of them.
+That run proved `cron-job.sh` works. It did **not** prove the jobs needed
+scheduling, which is the thing that should have been checked first: the worker
+had been running `notifications` at 07:30 every day since 2026-11-18. The right
+check was `docker ps`, not a test firing.
 
 ## Voltaat sync since 2026-11-24
 

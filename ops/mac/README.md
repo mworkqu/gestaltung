@@ -27,16 +27,16 @@ tracked at the repository root. This folder is the same fix for the rest.
 | `4-start-health-check.command` | Schedules `mac-health.sh` every 5 minutes as `com.gestaltung.health`. |
 | `5-start-voltaat-cron.command` | Writes the `com.gestaltung.cron.voltaat` agent: 24 `StartCalendarInterval` slots, one per hour, each at a fixed-but-different minute between `:20` and `:39`. |
 | `6-start-daily-report.command` | Schedules `daily-report.sh` as `com.gestaltung.daily-report`. |
-| `7-start-crons.command` | Writes one agent per job for the five former Vercel crons (`com.gestaltung.cron.<name>`), each calling `cron-job.sh <name>`. Re-running it is safe: every agent is booted out and back in. |
+| `7-start-crons.command` | **Not installed — do not run it.** Writes one agent per job for the five former Vercel crons. The worker already runs those jobs, so this duplicates them; it was installed on 2026-12-01 and removed on 2026-12-02 (`CRONS.md`). Kept only as a fallback if the worker is ever retired. |
 | `stop-site.command` | Boots out health, tunnel and site, in that order. **Not** the cron agents — boot those out by name. |
 | `update-live.command` | **The deploy.** Builds into `.next-build` while the running site keeps serving `.next`, swaps on success, restarts, polls for up to 90 s, and rolls back to the previous build and commit if the new one does not answer. |
 | `apply-patches.sh` | Re-applies `patches/*.patch` to the live worktree on every build and deploy. A failed patch aborts the deploy rather than shipping a half-patched tree. |
 | `cron-voltaat.sh` | One Voltaat batch: reads `CRON_SECRET`, waits a random 0–59 s, calls the local cron route, redacts the secret from the log. |
-| `cron-job.sh <name>` | The other five crons, one script: accepts only the five known route names, reads `CRON_SECRET` from `.env.local`, calls `127.0.0.1:3000` so it works with the tunnel down, and redacts the secret from the log whatever the route echoes back. |
+| `cron-job.sh <name>` | The runner `7-start-crons.command` installs, and a safe way to fire one job by hand. Accepts only the five known route names, reads `CRON_SECRET` from `.env.local`, calls `127.0.0.1:3000` so it works with the tunnel down, and redacts the secret from the log. Nothing calls it on a schedule any more. |
 | `daily-report.sh` | The daily summary e-mail. |
 | `mac-health.sh` | Probes the public URL through `1.1.1.1` (not the local DNS cache), restarts the site after 3 consecutive failures, restarts the tunnel too if the site answers locally, and e-mails at most once a day. |
 | `set-resend-key.command`, `set-resend-key-prompt.command` | How to rotate the Resend key: read it from the clipboard or `/dev/tty`, check it starts `re_`, back up both `.env.local` files, write them `chmod 600`, restart the site, and never echo the key, put it in argv or leave it in shell history. **They contain no key** — they are the procedure, which is worth keeping precisely because the value is not. Run them on the Mac. |
-| `CRONS.md` | The six former Vercel crons: schedules, logs, and the two worth switching off again. All six have run here since 2026-12-01. |
+| `CRONS.md` | Who actually runs the scheduled jobs: the **worker**, since 2026-11-18. Also the five duplicate launchd agents added and removed on 2026-12-01/02, and the two agents still running that duplicate it. |
 | `SECURITY.md` | Security posture as of 2026-11-22: no inbound port, firewall and stealth mode on, DNSSEC, Cloudflare rate limit, file modes. |
 | `dns-before-cloudflare.txt` | The Squarespace DNS records captured before the nameserver move, including the four `contact.gestaltung360.com` records Cloudflare's scan missed. |
 
