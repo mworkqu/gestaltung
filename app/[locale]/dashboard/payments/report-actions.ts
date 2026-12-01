@@ -2,7 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 
+import { redirect } from "next/navigation";
+
 import { requireSuperAdmin } from "@/lib/auth/guards";
+import { revalidateStorefront } from "@/lib/cache/storefront";
+import { EVALUATION_INTERNAL_KEY, EVALUATION_SETTINGS_KEY, checkEvaluationEdit } from "@/lib/evaluation/settings";
 import { asLocale } from "@/lib/locale";
 import { createClient } from "@/lib/supabase/server";
 import { UUID_RE } from "@/lib/uuid";
@@ -39,4 +43,33 @@ export async function confirmEstimateAction(formData: FormData) {
   const { error } = await (supabase.rpc as unknown as Rpc)("confirm_price_estimate", { p_id: id, p_qar: qar });
   if (error) console.error("[report] confirm_price_estimate failed:", error.message);
   revalidatePath(`/${locale}/dashboard/payments`);
+}
+
+/**
+ * Saves the report prices (store_settings.evaluation) and, when the hidden row
+ * exists, the owner's expected totals (evaluation_internal). The expected
+ * totals are only on the form after migration 0117 has run: before it, that
+ * row would be readable by anyone.
+ */
+export async function saveReportPricesAction(formData: FormData) {
+  const locale = asLocale(formData.get("locale"));
+  await requireSuperAdmin(locale);
+  const fields = Object.fromEntries([...formData.entries()].map(([k, v]) => [k, typeof v === "string" ? v : ""]));
+  const withExpected = fields.with_expected === "1";
+  const checked = checkEvaluationEdit(fields, withExpected);
+  const back = (q: string) => redirect(`/${locale}/dashboard/payments?${q}#report-prices`);
+  if (!checked.ok) return back(`prices=bad&fields=${encodeURIComponent(checked.bad.join(","))}`);
+
+  const supabase = await createClient();
+  const now = new Date().toISOString();
+  const rows = [{ key: EVALUATION_SETTINGS_KEY, value: checked.prices, updated_at: now }];
+  if (checked.expected) rows.push({ key: EVALUATION_INTERNAL_KEY, value: { expected_qar: checked.expected } as never, updated_at: now });
+  const { error } = await supabase.from("store_settings").upsert(rows as never);
+  if (error) {
+    console.error("[report] saving the report prices failed:", error.message);
+    return back("prices=failed");
+  }
+  revalidateStorefront();
+  revalidatePath(`/${locale}/dashboard/payments`);
+  return back("prices=saved");
 }

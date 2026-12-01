@@ -1,4 +1,5 @@
 import { EstimatesPanel } from "@/components/admin/estimates-panel";
+import { ReportPricesForm } from "@/components/admin/report-prices-form";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Button } from "@/components/ui/button";
@@ -51,7 +52,7 @@ export default async function PaymentsPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ view?: string; err?: string; done?: string }>;
+  searchParams: Promise<{ view?: string; err?: string; done?: string; prices?: string; fields?: string }>;
 }) {
   const { locale } = await params;
   await requireSuperAdmin(locale);
@@ -338,6 +339,7 @@ export default async function PaymentsPage({
           </section>
         </>
       )}
+      <ReportPricesForm locale={asLocale(locale)} status={sp.prices ?? null} badFields={(sp.fields ?? "").split(",").filter(Boolean)} />
       <EstimatesPanel locale={asLocale(locale)} />
     </div>
   );

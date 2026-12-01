@@ -92,3 +92,48 @@ export function readEvaluationSettings(value: unknown, internal?: unknown): Eval
     },
   };
 }
+
+// ── The owner's edit form (dashboard) ───────────────────────────────────────
+
+export type EvaluationEdit =
+  | { ok: true; prices: Omit<EvaluationSettings, "expected_qar">; expected: Record<SizeId, ExpectedBand> | null }
+  | { ok: false; bad: string[] };
+
+/**
+ * Check what the owner typed. Field names: report_<size>, circuit_report,
+ * engineer_hour, credit_days, and (only when `withExpected`) exp_<size>_min /
+ * exp_<size>_max, where an empty max means "and above". Nothing is clamped
+ * silently: a report price under QAR 10, a negative number, a fraction or a
+ * band whose top is below its bottom is named in `bad` and nothing is saved.
+ */
+export function checkEvaluationEdit(fields: Record<string, string | undefined>, withExpected: boolean): EvaluationEdit {
+  const bad: string[] = [];
+  const whole = (name: string, min: number, max: number): number => {
+    const raw = (fields[name] ?? "").trim();
+    const n = Number(raw);
+    if (!raw || !Number.isInteger(n) || n < min || n > max) {
+      bad.push(name);
+      return min;
+    }
+    return n;
+  };
+  const report_qar = Object.fromEntries(SIZE_IDS.map((id) => [id, whole(`report_${id}`, MIN_REPORT_QAR, 100_000)])) as Record<SizeId, number>;
+  const prices = {
+    report_qar,
+    circuit_report_qar: whole("circuit_report", MIN_REPORT_QAR, 100_000),
+    engineer_hour_qar: whole("engineer_hour", 1, 100_000),
+    order_credit_days: whole("credit_days", 0, 365),
+  };
+  let expected: Record<SizeId, ExpectedBand> | null = null;
+  if (withExpected) {
+    expected = {} as Record<SizeId, ExpectedBand>;
+    for (const id of SIZE_IDS) {
+      const min = whole(`exp_${id}_min`, 0, 10_000_000);
+      const rawMax = (fields[`exp_${id}_max`] ?? "").trim();
+      const max = rawMax === "" ? null : whole(`exp_${id}_max`, 0, 10_000_000);
+      if (max !== null && max < min && !bad.includes(`exp_${id}_max`)) bad.push(`exp_${id}_max`);
+      expected[id] = { min, max };
+    }
+  }
+  return bad.length ? { ok: false, bad } : { ok: true, prices, expected };
+}

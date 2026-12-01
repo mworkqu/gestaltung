@@ -5011,7 +5011,22 @@
     "estNoFactor": "No correction applied yet.",
     "estNoneOpen": "Every estimate has a confirmed price.",
     "estConfirmLabel": "Confirmed price, QAR",
-    "estConfirm": "Save"
+    "estConfirm": "Save",
+    "pricesTitle": "Project report prices",
+    "pricesIntro": "What customers pay for the full report. No report can cost less than QAR {min}. The pricing page and the report page follow these numbers.",
+    "pricesReport": "Full report, QAR, by project size",
+    "pricesCircuit": "Circuit-only report, QAR",
+    "pricesEngineer": "Engineer, QAR per hour",
+    "pricesDays": "Days an order may follow a report",
+    "pricesExpected": "What you expect a whole project to come to, QAR",
+    "pricesExpectedHint": "Only you see these. They are used in your owner report to flag a project that lands outside them. Leave the top empty for \"and above\".",
+    "pricesFrom": "{size}: from",
+    "pricesTo": "to",
+    "pricesExpectedLater": "Your expected totals per size can be edited here after migration 0117 has run. Until then they stay at their defaults, so that nobody else can read them.",
+    "pricesSave": "Save prices",
+    "pricesSaved": "Saved.",
+    "pricesBad": "Check the marked fields: whole numbers only, a report at least QAR {min}, and each top not below its bottom.",
+    "pricesFailed": "Could not save. Try again."
   },
   "PrintReward": {
     "title": "Printed order reward",

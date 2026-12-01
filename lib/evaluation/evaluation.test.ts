@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_EVALUATION_SETTINGS, MIN_REPORT_QAR, readEvaluationSettings } from "./settings";
+import { DEFAULT_EVALUATION_SETTINGS, MIN_REPORT_QAR, checkEvaluationEdit, readEvaluationSettings } from "./settings";
 import { bandCheck, reportPriceQar, sizeFor, sizeOfTier, sizeRank } from "./sizes";
 
 describe("readEvaluationSettings", () => {
@@ -91,5 +91,32 @@ describe("sizes", () => {
     expect(bandCheck(1000, { min: 500, max: 1000 })).toBe("inside");
     expect(bandCheck(1001, { min: 500, max: 1000 })).toBe("above");
     expect(bandCheck(99999, { min: 10000, max: null })).toBe("inside");
+  });
+});
+
+describe("the owner's edit form", () => {
+  const good = {
+    report_spark: "10", report_build: "30", report_lab: "50", report_launch: "75",
+    circuit_report: "10", engineer_hour: "250", credit_days: "30",
+    exp_spark_min: "500", exp_spark_max: "1000", exp_build_min: "1000", exp_build_max: "5000",
+    exp_lab_min: "5000", exp_lab_max: "10000", exp_launch_min: "10000", exp_launch_max: "",
+  };
+
+  it("accepts whole numbers and reads an empty top as 'and above'", () => {
+    const r = checkEvaluationEdit(good, true);
+    expect(r.ok && r.prices.report_qar).toEqual({ spark: 10, build: 30, lab: 50, launch: 75 });
+    expect(r.ok && r.expected?.launch).toEqual({ min: 10000, max: null });
+    // What it saves reads back unchanged.
+    if (r.ok) expect(readEvaluationSettings(r.prices, { expected_qar: r.expected }).report_qar.launch).toBe(75);
+  });
+
+  it("names every bad field and saves nothing: under QAR 10, fractions, blanks, an upside-down band", () => {
+    const r = checkEvaluationEdit({ ...good, report_spark: "9", report_lab: "12.5", engineer_hour: "", exp_build_max: "900" }, true);
+    expect(r).toEqual({ ok: false, bad: ["report_spark", "report_lab", "engineer_hour", "exp_build_max"] });
+  });
+
+  it("leaves the expected amounts alone when they are not on the form", () => {
+    const r = checkEvaluationEdit({ report_spark: "10", report_build: "25", report_lab: "50", report_launch: "50", circuit_report: "10", engineer_hour: "250", credit_days: "30" }, false);
+    expect(r.ok && r.expected).toBeNull();
   });
 });
