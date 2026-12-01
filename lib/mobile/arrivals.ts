@@ -14,6 +14,7 @@
 //
 // Pure: no I/O. lib/mobile/arrivals-server.ts does the writing.
 
+import { parseAi, type ArrivalAi } from "./arrivals-ai";
 import { parseQty } from "./business";
 
 const CONDITIONS = ["new", "good", "used", "damaged"] as const;
@@ -38,6 +39,8 @@ export type ArrivalRecord = ArrivalNote & {
   /** The e-mail of the employee who sent it. */
   by: string;
   at: string;
+  /** What the Mac's AI made of the photo, once it has looked. */
+  ai?: ArrivalAi;
 };
 
 /** One line of text, trimmed and capped; line breaks would break the list. */
@@ -105,6 +108,7 @@ export function parseRecord(raw: unknown): ArrivalRecord | null {
   const r = raw as Record<string, unknown>;
   const condition = CONDITIONS.find((c) => c === r.condition);
   const qty = parseQty(r.qty);
+  const ai = parseAi(r.ai);
   if (!condition || qty === null || typeof r.photo !== "string" || typeof r.at !== "string") return null;
   if (!isArrivalBase(r.photo.replace(/\.jpg$/, ""))) return null;
   return {
@@ -116,5 +120,6 @@ export function parseRecord(raw: unknown): ArrivalRecord | null {
     comment: typeof r.comment === "string" ? line(r.comment, COMMENT_MAX) : null,
     by: typeof r.by === "string" ? r.by.slice(0, 200) : "",
     at: r.at,
+    ...(ai ? { ai } : {}),
   };
 }

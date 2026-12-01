@@ -129,8 +129,18 @@ Mac that serves the site — `<date>-<time>-<tag>.jpg`, a `.json` note beside it
 owner moves that folder to a USB drive when it grows; the next photo starts a
 new one.
 
+**The Mac's own AI looks at each one** (`lib/mobile/arrivals-ai-server.ts`,
+Ollama, `gemma4:12b`). It says what the item is, searches the catalogue for
+it, and writes the store product it is closest to — and up to two more it
+could be — into the note file as `"ai"`. It is the least urgent thing the Mac
+does: it waits until nobody has used the website for ten minutes
+(`ARRIVALS_AI_QUIET_MINUTES`), takes one photo at a time, and frees the
+model's memory as soon as it is done or someone turns up. `ARRIVALS_AI=off`
+turns it off. It is a suggestion and it is often the right kind of part but
+the wrong variant; the owner makes the last check and presses Add.
+
 In the Mac dashboard, Company → Intake shows them under **From the staff
-phones**. **Approve** uploads that one photo into `inbox/` above and writes the
+phones**, with the AI's line under each. **Approve** uploads that one photo into `inbox/` above and writes the
 inbox path into the note file as `"inbox"`; **Skip** marks it `"skipped"`.
 From there it is the same three steps as any other photo.
 

@@ -40,9 +40,7 @@ final class Model {
     private let session = Session()
 
     func start() async {
-        #if DEBUG
-        if demo { feed = .sample; loaded = true; signedIn = true; return }
-        #endif
+        if demo { enterDemo(); return }
         signedIn = await session.signedIn
         if signedIn { await load() }
     }
@@ -53,8 +51,18 @@ final class Model {
         if signedIn { await load() }
     }
 
+    /// The demo: made-up rows, and nothing is sent anywhere. It is what
+    /// Apple's reviewer sees, so no company data leaves the site for a review.
+    func enterDemo() {
+        demo = true
+        feed = .sample
+        arrivals = []
+        loaded = true
+        signedIn = true
+    }
+
     func signOut() async {
-        await session.signOut()
+        if demo { demo = false; demoPhotos = [:] } else { await session.signOut() }
         signedIn = false
         loaded = false
         arrivals = []
@@ -62,9 +70,7 @@ final class Model {
     }
 
     func load() async {
-        #if DEBUG
         if demo { return }
-        #endif
         await attempt { self.feed = try await self.session.get("staff", as: Feed.self) }
         loaded = true
         await attempt { self.arrivals = try await self.session.arrivals() }
@@ -73,29 +79,30 @@ final class Model {
     /// Returns true when the Mac has the photo.
     func send(jpeg: Data, name: String, condition: String, qty: Int, comment: String) async -> Bool {
         let sent = await attempt {
-            #if DEBUG
             if self.demo {
-                self.arrivals.insert(Arrival(photo: UUID().uuidString, name: name.isEmpty ? nil : name, condition: condition,
-                                             qty: qty, comment: comment.isEmpty ? nil : comment, at: Date()), at: 0)
+                let id = UUID().uuidString
+                self.demoPhotos[id] = jpeg
+                self.arrivals.insert(Arrival(photo: id, name: name.isEmpty ? nil : name, condition: condition,
+                                             qty: qty, comment: comment.isEmpty ? nil : comment, by: "you@example.com", at: Date()), at: 0)
                 return
             }
-            #endif
             try await self.session.sendArrival(jpeg: jpeg, name: name, condition: condition, qty: qty, comment: comment)
         }
-        #if DEBUG
         if demo { return sent }
-        #endif
         if sent { await attempt { self.arrivals = try await self.session.arrivals() } }
         return sent
     }
 
+    /// One arrival's photo, fetched from the Mac; nil when it is no longer
+    /// there. The demo has no Mac behind it and keeps its own in memory.
+    func photo(of arrival: Arrival) async -> Data? {
+        if demo { return demoPhotos[arrival.photo] }
+        return try? await session.arrivalPhoto(arrival.photo)
+    }
+
     func start(job: Job) async {
         await attempt {
-            #if DEBUG
             if !self.demo { try await self.session.startJob(job.id) }
-            #else
-            try await self.session.startJob(job.id)
-            #endif
             if let i = self.feed.jobs.firstIndex(where: { $0.id == job.id }) { self.feed.jobs[i].status = "in_progress" }
         }
     }
@@ -103,11 +110,7 @@ final class Model {
     /// Returns true when the count was saved.
     func setShelf(_ part: Part, qty: Int) async -> Bool {
         await attempt {
-            #if DEBUG
             if !self.demo { try await self.session.setShelf(part.id, qty: qty) }
-            #else
-            try await self.session.setShelf(part.id, qty: qty)
-            #endif
             self.feed.stock.removeAll { $0.id == part.id }
             if qty > 0 {
                 self.feed.stock.append(Part(id: part.id, name: part.name, sku: part.sku, qty: qty))
@@ -117,9 +120,7 @@ final class Model {
     }
 
     func search(_ text: String) async -> [Part] {
-        #if DEBUG
         if demo { return Feed.sample.stock.filter { $0.name.localizedCaseInsensitiveContains(text) } }
-        #endif
         var hits: [Part] = []
         await attempt { hits = try await self.session.search(text) }
         return hits
@@ -137,12 +138,11 @@ final class Model {
         }
     }
 
-    #if DEBUG
-    /// `-demo YES` on the command line fills the app with made-up rows and
-    /// sends nothing, so the screens can be checked without an account.
-    /// Compiled out of the build that ships.
-    private let demo = UserDefaults.standard.bool(forKey: "demo")
-    #endif
+    /// True while the app shows made-up rows and sends nothing. Started by
+    /// "Try the demo" on the sign-in screen, or by `-demo YES` on the command
+    /// line.
+    private var demo = UserDefaults.standard.bool(forKey: "demo")
+    private var demoPhotos: [String: Data] = [:]
 }
 
 // MARK: - Sign in
@@ -179,6 +179,11 @@ struct SignIn: View {
                     if busy { ProgressView() } else { Text("Sign in") }
                 }
                 .disabled(busy || email.isEmpty || password.isEmpty)
+                Section {
+                    Button("Try the demo") { model.enterDemo() }
+                } footer: {
+                    Text("Made-up examples. Nothing is sent.")
+                }
             }
             .navigationTitle("Gestaltung Staff")
             .alert("Could not sign in", isPresented: .constant(model.problem != nil)) {
@@ -334,20 +339,34 @@ struct NewItem: View {
                 }
 
                 if !model.arrivals.isEmpty {
-                    Section("Already on the Mac") {
+                    Section {
                         ForEach(model.arrivals) { item in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.name ?? "Item")
-                                    Text("\(conditions.first { $0.0 == item.condition }?.1 ?? item.condition) · \(day(item.at)), \(clock(item.at))")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    if let note = item.comment { Text(note).font(.caption) }
+                            NavigationLink {
+                                ArrivalPhoto(model: model, item: item)
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.name ?? "Item")
+                                        Text("\(conditions.first { $0.0 == item.condition }?.1 ?? item.condition) · \(day(item.at)), \(clock(item.at))")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        if let who = item.sender {
+                                            Text("From \(who)").font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        if let note = item.comment { Text(note).font(.caption) }
+                                        if let guess = item.ai?.line {
+                                            Text(guess).font(.caption).foregroundStyle(.tint)
+                                        }
+                                    }
+                                    Spacer()
+                                    Text("\(item.qty)").font(.headline).monospacedDigit()
                                 }
-                                Spacer()
-                                Text("\(item.qty)").font(.headline).monospacedDigit()
                             }
                         }
+                    } header: {
+                        Text("Already on the Mac")
+                    } footer: {
+                        Text("From everyone. Tap one to see its photo.")
                     }
                 }
             }
@@ -460,6 +479,38 @@ private func day(_ date: Date) -> String {
     var style = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide)
     style.timeZone = qatar
     return date.formatted(style)
+}
+
+/// One arrival, opened: its photo, fetched from the Mac into memory and
+/// dropped when the screen closes.
+struct ArrivalPhoto: View {
+    let model: Model
+    let item: Arrival
+    @State private var image: UIImage?
+    @State private var missing = false
+
+    var body: some View {
+        ScrollView {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else if missing {
+                Text("The photo is not on the Mac any more, or could not be fetched.")
+                    .foregroundStyle(.secondary)
+                    .padding()
+            } else {
+                ProgressView().padding(40)
+            }
+        }
+        .navigationTitle(item.name ?? "Item")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if let data = await model.photo(of: item), let picture = UIImage(data: data) {
+                image = picture
+            } else {
+                missing = true
+            }
+        }
+    }
 }
 
 struct Meetings: View {
@@ -699,9 +750,8 @@ struct AddPart: View {
     }
 }
 
-// MARK: - Made-up rows for checking the screens (never in the shipped build)
+// MARK: - Made-up rows for the demo
 
-#if DEBUG
 extension Feed {
     static var sample: Feed {
         let now = Date()
@@ -726,4 +776,3 @@ extension Feed {
         )
     }
 }
-#endif

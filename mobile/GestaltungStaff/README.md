@@ -12,7 +12,10 @@ Four tabs:
   held in memory only: it is never written to the phone or its photo library,
   and it is dropped the moment the Mac has it. It lands in `~/GestaltungArrivals`
   on the Mac that serves the site, with a note file and a line in `list.csv`
-  (`lib/mobile/arrivals.ts`). The owner approves it in the Mac dashboard
+  (`lib/mobile/arrivals.ts`). The list under the form shows what every
+  employee sent, who sent it, and what the Mac's AI thinks it matches in the
+  store; tapping a line fetches its photo from the Mac into memory. The owner
+  approves it in the Mac dashboard
   (Company → Intake → "From the staff phones"); nothing reaches the shop before
   that and the Add that follows.
 
@@ -43,6 +46,7 @@ owner's app (`mobile/GestaltungPhone`) does.
 |---|---|
 | `POST /api/mobile/arrivals?condition=&qty=&name=&comment=` (JPEG body) | send one photographed item to the Mac |
 | `GET /api/mobile/arrivals` | the "Already on the Mac" list |
+| `GET /api/mobile/arrivals?photo=<name>` | one of those photos, to look at |
 | `GET /api/mobile/staff` | Meetings, Jobs and Shelf, in one request |
 | `POST /api/mobile/staff` `{ "job": id }` | Start a job |
 | `GET /api/mobile/business?q=` | catalogue search for **+** |
@@ -66,9 +70,10 @@ be live before the app does anything; the other two are already used by the owne
 xcodebuild -project GestaltungStaff.xcodeproj -scheme GestaltungStaff -sdk iphonesimulator -configuration Debug -derivedDataPath build/DerivedData build
 ```
 
-A Debug build started with `-demo YES` shows made-up rows and sends nothing,
-for checking the screens without an account. That code is not in the Release
-build.
+**Try the demo** on the sign-in screen shows made-up rows and sends nothing,
+for checking the screens without an account. It is also what Apple's reviewer
+uses, so a review never sees company data. `-demo YES` on the command line
+starts the app in it.
 
 ## TestFlight
 

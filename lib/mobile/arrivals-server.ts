@@ -19,7 +19,7 @@ type Result<T> = { ok: true; data: T } | { ok: false; error: "unavailable" };
  * The owner moves this folder to a USB drive when it grows; the next photo
  * simply makes a new one, with a new list.
  */
-function arrivalsDir(): string {
+export function arrivalsDir(): string {
   return process.env.ARRIVALS_DIR?.trim() || join(homedir(), "GestaltungArrivals");
 }
 
@@ -49,6 +49,21 @@ export async function saveArrival(
     return { ok: false, error: "unavailable" };
   }
   return { ok: true, data: record };
+}
+
+/**
+ * One photo back out of the folder, for the app to show beside its line.
+ * `name` is the `photo` of a record; anything that is not a name we made is
+ * "not found", so a request can never reach outside the folder.
+ */
+export async function readArrivalPhoto(name: string, dir: string = arrivalsDir()): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!name.endsWith(".jpg") || !isArrivalBase(name.slice(0, -4))) return null;
+  try {
+    return new Uint8Array(await readFile(join(dir, name)));
+  } catch {
+    // Not there: never sent, or the folder has gone to the USB drive.
+    return null;
+  }
 }
 
 /** The newest arrivals still in the folder, newest first. */

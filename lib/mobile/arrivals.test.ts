@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { arrivalBase, csvLine, CSV_HEADER, isArrivalBase, isJpeg, parseArrivalNote, parseRecord, type ArrivalRecord } from "./arrivals";
-import { listArrivals, saveArrival } from "./arrivals-server";
+import { listArrivals, readArrivalPhoto, saveArrival } from "./arrivals-server";
 
 // 23:32 in Doha on 1 December.
 const NOW = new Date("2026-12-01T20:32:00Z");
@@ -127,6 +127,19 @@ describe("the folder", () => {
 
     const back = await listArrivals(30, folder);
     expect(back.ok && back.data.map((r) => r.by)).toEqual(["b@example.com", "a@example.com"]);
+  });
+
+  it("gives a photo back by its name, and nothing for a name it did not make", async () => {
+    dir = await mkdtemp(join(tmpdir(), "arrivals-"));
+    const saved = await saveArrival(jpeg(), { name: null, condition: "new", qty: 1, comment: null }, "a@example.com", NOW, dir);
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+
+    expect((await readArrivalPhoto(saved.data.photo, dir))?.byteLength).toBe(200);
+    expect(await readArrivalPhoto("2026-12-01-1432-nope.jpg", dir)).toBeNull();
+    expect(await readArrivalPhoto("../list.csv", dir)).toBeNull();
+    expect(await readArrivalPhoto("list.csv", dir)).toBeNull();
+    expect(await readArrivalPhoto(saved.data.photo.replace(".jpg", ".json"), dir)).toBeNull();
   });
 
   it("a folder that is not there is an empty list, not an error", async () => {

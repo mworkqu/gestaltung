@@ -71,7 +71,8 @@ struct Part: Decodable, Identifiable {
 private struct Hits: Decodable { let parts: [Part] }
 
 /// One item an employee photographed as it came in. The photo itself is on the
-/// Mac; the app only ever shows this line about it.
+/// Mac; the app shows this line about it and fetches the photo only when the
+/// line is opened, into memory.
 struct Arrival: Decodable, Identifiable {
     var id: String { photo }
     let photo: String
@@ -79,7 +80,30 @@ struct Arrival: Decodable, Identifiable {
     let condition: String
     let qty: Int
     let comment: String?
+    /// The e-mail of the employee who sent it.
+    var by: String?
     let at: Date
+    /// What the Mac's AI made of the photo, once it has looked.
+    var ai: Guess?
+
+    struct Guess: Decodable {
+        struct Match: Decodable { let name: String }
+        let what: String?
+        let match: Match?
+
+        /// One line for the list. A suggestion: the owner decides.
+        var line: String? {
+            if let match { return "AI: closest in the store is \(match.name)" }
+            if let what { return "AI: looks like \(what), not found in the store" }
+            return nil
+        }
+    }
+
+    /// The part of the e-mail before the @: enough to tell people apart.
+    var sender: String? {
+        guard let by, !by.isEmpty else { return nil }
+        return String(by.prefix { $0 != "@" })
+    }
 }
 
 private struct Arrivals: Decodable { let arrivals: [Arrival] }
@@ -183,6 +207,13 @@ actor Session {
 
     func arrivals() async throws -> [Arrival] {
         try await get("arrivals", as: Arrivals.self).arrivals
+    }
+
+    /// One photo back from the Mac, to look at. Held in memory by whoever
+    /// asked; nothing is written to the phone.
+    func arrivalPhoto(_ name: String) async throws -> Data {
+        let q = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        return try await send("arrivals?photo=\(q)", body: nil)
     }
 
     /// Hand one photo and what the employee said about it to the Mac. The

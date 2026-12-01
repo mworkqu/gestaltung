@@ -25,6 +25,19 @@ struct Arrival: Identifiable, Hashable, Sendable {
     /// The inbox photo this became, once approved.
     let inbox: String?
     let skipped: Bool
+    /// What the Mac's AI made of the photo (lib/mobile/arrivals-ai.ts): what it
+    /// is, and the store products it could be, most likely first. A suggestion.
+    let aiWhat: String?
+    let aiMatches: [String]
+
+    var aiLine: String? {
+        if let first = aiMatches.first {
+            let rest = aiMatches.dropFirst()
+            return "AI: closest in the store is \(first)" + (rest.isEmpty ? "" : ". Could also be: \(rest.joined(separator: "; "))")
+        }
+        if let aiWhat { return "AI: looks like \(aiWhat), not found in the store" }
+        return nil
+    }
 
     var conditionLabel: String {
         switch condition {
@@ -80,6 +93,9 @@ enum ArrivalsFolder {
               // stay a plain name inside this folder.
               !photo.contains("/"), !photo.contains("..")
         else { return nil }
+        let ai = r["ai"] as? [String: Any]
+        let matchName: (Any?) -> String? = { ($0 as? [String: Any])?["name"] as? String }
+        let matches = ([ai?["match"]] + ((ai?["others"] as? [Any]) ?? [])).compactMap(matchName)
         return Arrival(
             id: id,
             photo: url.appendingPathComponent(photo),
@@ -90,7 +106,9 @@ enum ArrivalsFolder {
             by: r["by"] as? String ?? "",
             at: r["at"] as? String ?? "",
             inbox: r["inbox"] as? String,
-            skipped: r["skipped"] as? Bool ?? false
+            skipped: r["skipped"] as? Bool ?? false,
+            aiWhat: ai?["what"] as? String,
+            aiMatches: matches
         )
     }
 
