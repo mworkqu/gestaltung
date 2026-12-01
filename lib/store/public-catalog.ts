@@ -35,6 +35,9 @@ import { CATALOG_TAG, LISTING_TAG, partTag, SETTINGS_TAG, STOREFRONT_REVALIDATE 
 import { parseTrustedBy, TRUSTED_BY_KEY, type TrustedLogo } from "@/lib/trust";
 import { PRICING_PLANS_KEY, SERVICE_PRICES_KEY, type PricingPlans, type ServicePrices } from "@/lib/pricing/defaults";
 import { parsePricingPlans, parseServicePrices } from "@/lib/pricing/plans";
+import { EVALUATION_SETTINGS_KEY, readEvaluationSettings, type EvaluationSettings } from "@/lib/evaluation/settings";
+import { ENGINEER_SERVICES_KEY, parseEngineerServices, type EngineerServices } from "@/lib/services/quote";
+import { QUOTE_RULE_KEY, parseQuoteRule, type QuoteRule } from "@/lib/studio/request-summary";
 import { OCCASIONS_KEY, parseOccasions, type Occasion } from "@/lib/occasions";
 import { parseSchoolPricing, SCHOOL_PRICING_KEY, type SchoolPricing } from "@/lib/schools/pricing";
 import { EMPTY_YOUTUBE, parseYoutube, YOUTUBE_KEY, type Youtube } from "@/lib/youtube";
@@ -357,6 +360,36 @@ export const getServicePrices = unstable_cache(
     return parseServicePrices(data?.value);
   },
   ["store-settings:service-prices"],
+  { revalidate: STOREFRONT_REVALIDATE, tags: [SETTINGS_TAG] },
+);
+
+export type PriceRules = { evaluation: EvaluationSettings; print: QuoteRule; services: EngineerServices };
+
+/**
+ * The public price rules shown on /pricing: the report price per project size
+ * and the engineer's hour (store_settings.evaluation), the 3D-print rule
+ * (studio_quote_rule) and the assembly rule (engineer_services). Each falls
+ * back to its code defaults. The owner's internal expected totals are in a
+ * hidden row and are never read here.
+ */
+export const getPriceRules = unstable_cache(
+  async (): Promise<PriceRules> => {
+    const supabase = createPublicClient();
+    const rows = new Map<string, unknown>();
+    if (supabase) {
+      const { data } = await supabase
+        .from("store_settings")
+        .select("key, value")
+        .in("key", [EVALUATION_SETTINGS_KEY, QUOTE_RULE_KEY, ENGINEER_SERVICES_KEY]);
+      for (const r of (data ?? []) as { key: string; value: unknown }[]) rows.set(r.key, r.value);
+    }
+    return {
+      evaluation: readEvaluationSettings(rows.get(EVALUATION_SETTINGS_KEY)),
+      print: parseQuoteRule(rows.get(QUOTE_RULE_KEY)),
+      services: parseEngineerServices(rows.get(ENGINEER_SERVICES_KEY)),
+    };
+  },
+  ["store-settings:price-rules"],
   { revalidate: STOREFRONT_REVALIDATE, tags: [SETTINGS_TAG] },
 );
 

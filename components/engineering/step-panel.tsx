@@ -47,6 +47,7 @@ export function StepPanel({
   etaMin,
   etaMax,
   jobs,
+  canRequest,
 }: {
   projectId: string;
   userId: string;
@@ -55,6 +56,13 @@ export function StepPanel({
   etaMin: number;
   etaMax: number;
   jobs: JobView[];
+  /**
+   * May a new STEP file be requested here. Since 2026-12-01 only the admin:
+   * the request is priced in ideation tokens, which are no longer sold, so a
+   * customer sees their earlier jobs but no request form (engineer CAD is
+   * bought through the services below).
+   */
+  canRequest: boolean;
 }) {
   const t = useTranslations("Engineering");
   const router = useRouter();
@@ -135,7 +143,7 @@ export function StepPanel({
         <p className="max-w-[65ch] text-sm leading-relaxed text-body">{t("stepIntro", { min: String(etaMin), max: String(etaMax) })}</p>
       </div>
 
-      {!signedIn ? (
+      {!canRequest ? null : !signedIn ? (
         <p className="text-sm font-medium text-mutedtext">{t("stepSignIn")}</p>
       ) : (
         <div className="tile space-y-3">

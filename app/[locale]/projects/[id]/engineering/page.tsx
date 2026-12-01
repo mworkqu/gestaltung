@@ -461,16 +461,20 @@ export default async function EngineeringPage({ params }: { params: Promise<{ lo
           </>
         )}
 
-        {/* Engineers level: anyone signed in can ask for the full STEP file; the full view follows. */}
-        <StepPanel
-          projectId={id}
-          userId={user.id}
-          signedIn={signedIn}
-          tokens={STEP_JOB.tokens}
-          etaMin={STEP_JOB.etaHours.min}
-          etaMax={STEP_JOB.etaHours.max}
-          jobs={jobs}
-        />
+        {/* The engineer's STEP file. A customer sees it only when they already have a job;
+            only the admin can open a new one (see StepPanel.canRequest). */}
+        {(isAdmin || jobs.length > 0) && (
+          <StepPanel
+            projectId={id}
+            userId={user.id}
+            signedIn={signedIn}
+            tokens={STEP_JOB.tokens}
+            etaMin={STEP_JOB.etaHours.min}
+            etaMax={STEP_JOB.etaHours.max}
+            jobs={jobs}
+            canRequest={isAdmin}
+          />
+        )}
 
         {/* 0092: engineer services, priced from this project before payment. */}
         <ServicesPanel

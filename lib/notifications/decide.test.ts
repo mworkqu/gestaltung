@@ -3,6 +3,7 @@ import {
   DEFAULT_KIND_SETTINGS,
   ORDER_KINDS,
   OUTBOX_KINDS,
+  RETIRED_KINDS,
   decide,
   discountWindow,
   isTransactional,
@@ -18,7 +19,7 @@ import {
 const row = (over: Partial<OutboxRow> = {}): OutboxRow => ({
   id: "o1",
   user_id: "u1",
-  kind: "credits_admin_grant",
+  kind: "first_project",
   payload: { ref: "r1" },
   locale: "en",
   email: "client@example.com",
@@ -41,28 +42,30 @@ describe("decide", () => {
   });
 
   it("skips a kind the user unsubscribed from, but not other kinds", () => {
-    const p = prefs({ unsubscribed_kinds: ["credits_admin_grant"] });
+    const p = prefs({ unsubscribed_kinds: ["first_project"] });
     expect(decide(row(), allOn, p)).toEqual({ skip: "unsubscribed" });
-    expect(decide(row({ kind: "first_project" }), allOn, p)).toBe("send");
+    expect(decide(row({ kind: "first_circuit" }), allOn, p)).toBe("send");
   });
 
   it("skips every kind when all_off", () => {
     const p = prefs({ all_off: true });
-    for (const kind of ["credits_order_delivered", "credits_admin_grant", "first_project", "first_circuit"]) {
+    for (const kind of ["first_project", "first_circuit"]) {
       expect(decide(row({ kind }), allOn, p)).toEqual({ skip: "unsubscribed" });
     }
   });
 
   it("skips a kind the owner disabled, before anything else", () => {
-    const settings = kindSettings({ credits_admin_grant: false });
+    const settings = kindSettings({ first_project: false });
     expect(decide(row(), settings, prefs())).toEqual({ skip: "disabled" });
     expect(decide(row({ email: null }), settings, prefs({ all_off: true }))).toEqual({ skip: "disabled" });
   });
 
-  it("discount_ready is ON by default since 0053 (missing setting), and the owner can switch it off", () => {
-    expect(decide(row({ kind: "discount_ready" }), kindSettings(null), prefs())).toBe("send");
-    expect(decide(row({ kind: "discount_ready" }), kindSettings({}), prefs())).toBe("send");
-    expect(decide(row({ kind: "discount_ready" }), kindSettings({ discount_ready: false }), prefs())).toEqual({ skip: "disabled" });
+  it("never sends the three e-mails about AI credits, whatever the settings say (retired 2026-12-01)", () => {
+    for (const kind of RETIRED_KINDS) {
+      expect(decide(row({ kind }), allOn, prefs())).toEqual({ skip: "disabled" });
+      expect(decide(row({ kind }), kindSettings(null), prefs())).toEqual({ skip: "disabled" });
+    }
+    expect([...RETIRED_KINDS].sort()).toEqual(["credits_admin_grant", "credits_order_delivered", "discount_ready"]);
   });
 
   it("skips unknown kinds and rows without an unsubscribe token", () => {
@@ -176,10 +179,10 @@ describe("discountWindow (30 days from the EARN day)", () => {
     expect(discountWindow({ valid_until: "nonsense" }, now).validUntil).toBeNull();
   });
 
-  it("decide skips an expired discount_ready (never emails a closed window)", () => {
+  it("decide no longer sends discount_ready at all, open window or closed", () => {
     const r = row({ kind: "discount_ready", payload: { ref: "s1", earned_at: "2026-09-01", valid_until: "2026-10-01" } });
-    expect(decide(r, allOn, prefs(), now)).toEqual({ skip: "expired" });
+    expect(decide(r, allOn, prefs(), now)).toEqual({ skip: "disabled" });
     const open = row({ kind: "discount_ready", payload: { ref: "s2", earned_at: "2026-10-10", valid_until: "2026-11-09" } });
-    expect(decide(open, allOn, prefs(), now)).toBe("send");
+    expect(decide(open, allOn, prefs(), now)).toEqual({ skip: "disabled" });
   });
 });

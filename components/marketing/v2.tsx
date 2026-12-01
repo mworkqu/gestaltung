@@ -3,19 +3,15 @@ import { getTranslations } from "next-intl/server";
 import {
   ArrowRight,
   Box,
-  CalendarCheck,
   ChevronDown,
   ChevronRight,
   CircuitBoard,
-  Coins,
   ListChecks,
-  PackageCheck,
 } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
-import { getPricingPlans } from "@/lib/store/public-catalog";
-import { formatPerOutput, formatQar } from "@/lib/pricing/plans";
-import { CAD_GENERATIONS, ORDER_DELIVERED_CREDITS } from "@/lib/credits/constants";
+import { getPriceRules } from "@/lib/store/public-catalog";
+import { formatQar } from "@/lib/format/money";
 import { cn } from "@/lib/utils";
 
 // Building blocks of the marketing pages (home, how-it-works, design, store; P3-03). Server
@@ -82,57 +78,31 @@ export function ChoiceHead({ icon, title, text }: { icon: React.ReactNode; title
 }
 
 /**
- * "How credits work" in one picture (plan 5.2 item 6): the parts list costs no
- * credit, each wiring diagram and each 3D model costs one; below it, where
- * credits come from. Every number is data: the price per credit from
- * store_settings.pricing_plans, the rest from lib/credits/constants (the 0042
- * rules). Links to the full rules on /pricing#credits. Reads only the cached,
- * cookie-free pricing getter, so it is safe on static pages.
+ * "From an idea to a report" in one picture (2026-12-01): describing the idea
+ * and reading its summary are not charged; the full report is, from the price
+ * of the smallest project size. The price is data (store_settings.evaluation
+ * through the cached, cookie-free getter), so this is safe on static pages.
+ * Links to /pricing for the sizes and the steps after the report.
  */
-export async function CreditsFlow({ locale }: { locale: string }) {
+export async function IdeaFlow({ locale }: { locale: string }) {
   const t = await getTranslations({ locale, namespace: "SiteV2" });
-  const tp = await getTranslations({ locale, namespace: "Pricing" });
-  const pricing = await getPricingPlans();
-  const price = formatPerOutput(pricing.overage_per_credit_qar);
+  const rules = await getPriceRules();
+  const from = formatQar(Math.min(...Object.values(rules.evaluation.report_qar)), locale, { decimals: 0 });
   const isRtl = locale === "ar";
   const arrow = cn("h-4 w-4", isRtl && "-scale-x-100");
 
   const steps = [
-    { icon: ListChecks, title: t("credStep1Title"), badge: t("credStep1Badge"), text: t("credStep1Text"), paid: false },
-    { icon: CircuitBoard, title: t("credStep2Title"), badge: t("credStep2Badge"), text: t("credStep2Text"), paid: true },
-    {
-      icon: Box,
-      title: t("credStep3Title"),
-      badge: t("credStep3Badge"),
-      text: t("credStep3Text", { n: formatQar(CAD_GENERATIONS) }),
-      paid: true,
-    },
-  ];
-
-  const sources = [
-    { icon: CalendarCheck, title: t("credSourcePlanTitle"), text: t("credSourcePlanText") },
-    { icon: Coins, title: t("credSourceBuyTitle"), text: tp("overageCredit", { price }) },
-    {
-      icon: PackageCheck,
-      title: tp("creditEarnTitle"),
-      text: tp("creditEarnText", {
-        wiring: formatQar(ORDER_DELIVERED_CREDITS.wiring),
-        cad: formatQar(ORDER_DELIVERED_CREDITS.cad),
-      }),
-    },
+    { icon: ListChecks, title: t("flowStep1Title"), badge: t("flowNoCharge"), text: t("flowStep1Text"), paid: false },
+    { icon: CircuitBoard, title: t("flowStep2Title"), badge: t("flowNoCharge"), text: t("flowStep2Text"), paid: false },
+    { icon: Box, title: t("flowStep3Title"), badge: t("flowFrom", { price: from }), text: t("flowStep3Text"), paid: true },
   ];
 
   return (
-    <section aria-labelledby="v2-credits" className="neu animate-fade-up space-y-8 card-pad">
-      <SectionHead
-        id="v2-credits"
-        kicker={tp("creditsKicker")}
-        title={t("creditsHeading")}
-        intro={tp("creditsIntro", { price })}
-      />
+    <section aria-labelledby="v2-flow" className="neu animate-fade-up space-y-8 card-pad" data-testid="home-idea-flow">
+      <SectionHead id="v2-flow" kicker={t("flowKicker")} title={t("flowHeading")} intro={t("flowIntro")} />
 
       {/* The diagram: three steps joined by connectors. Phones stack them top to bottom. */}
-      <div role="list" aria-label={t("creditsFlowLabel")} className="flex flex-col lg:flex-row lg:items-stretch">
+      <div role="list" aria-label={t("flowLabel")} className="flex flex-col lg:flex-row lg:items-stretch">
         {steps.map(({ icon: Icon, title, badge, text, paid }, i) => (
           <Fragment key={title}>
             {i > 0 && (
@@ -162,26 +132,8 @@ export async function CreditsFlow({ locale }: { locale: string }) {
         ))}
       </div>
 
-      <div className="neu-inset space-y-4 p-5 sm:p-6">
-        <p className="kicker text-mutedtext">{t("credSourcesTitle")}</p>
-        <ul className="grid gap-5 md:grid-cols-3">
-          {sources.map(({ icon: Icon, title, text }) => (
-            <li key={title} className="flex min-w-0 items-start gap-3">
-              <Icon className="mt-0.5 h-5 w-5 shrink-0 text-cobalt" strokeWidth={1.5} aria-hidden />
-              <div className="min-w-0 space-y-1">
-                <h3 className="title-card">{title}</h3>
-                <p className="text-sm leading-relaxed text-mutedtext">{text}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <Link
-        href="/pricing#credits"
-        className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-cobalt hover:text-cobalt-hover"
-      >
-        {t("creditsLink")}
+      <Link href="/pricing" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-cobalt hover:text-cobalt-hover">
+        {t("flowLink")}
         <ArrowRight className={arrow} aria-hidden />
       </Link>
     </section>

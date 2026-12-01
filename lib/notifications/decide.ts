@@ -35,6 +35,14 @@ export const OUTBOX_KINDS = [
 ] as const;
 export type OutboxKind = (typeof OUTBOX_KINDS)[number];
 
+/**
+ * Kinds that are no longer sent (owner, 2026-12-01): the three e-mails about
+ * AI credits. The database triggers still queue them; decide() skips every one
+ * as "disabled", whatever store_settings.notifications says, so no customer
+ * gets an e-mail about a balance the site no longer shows.
+ */
+export const RETIRED_KINDS: readonly OutboxKind[] = ["credits_order_delivered", "credits_admin_grant", "discount_ready"];
+
 export const MAX_ATTEMPTS = 3;
 
 /** Owner defaults when store_settings.notifications is missing a kind. */
@@ -148,7 +156,7 @@ export function decide(
   now: Date = new Date()
 ): Decision {
   if (!isOutboxKind(row.kind)) return { skip: "unknown_kind" };
-  if (!settings[row.kind]) return { skip: "disabled" };
+  if (!settings[row.kind] || RETIRED_KINDS.includes(row.kind)) return { skip: "disabled" };
   if (isTransactional(row.kind)) return isEmailString(row.email) ? "send" : { skip: "no_email" };
   if (row.kind === "discount_ready" && discountWindow(row.payload, now).expired) return { skip: "expired" };
   if (prefs && (prefs.all_off || (prefs.unsubscribed_kinds ?? []).includes(row.kind))) return { skip: "unsubscribed" };

@@ -110,7 +110,12 @@ export function ServicesPanel({ projectId, cards, signedIn }: { projectId: strin
         })}
       </div>
       {open && (
-        <FawranCheckout payment={open.payment} productLabel={t(`${open.kind}_title`)} onClose={() => setOpen(null)}>
+        <FawranCheckout
+          payment={open.payment}
+          productLabel={t(`${open.kind}_title`)}
+          onClose={() => setOpen(null)}
+          copy={{ step3: t("payStep3"), approved: t("payApproved"), notConfigured: t("payNotConfigured") }}
+        >
           <p className="text-xs text-mutedtext">{t("afterPay")}</p>
         </FawranCheckout>
       )}

@@ -157,6 +157,14 @@ const nextConfig = {
         destination: "/:locale/pricing",
         permanent: true,
       },
+      // 2026-12-01: ideation tokens and the Maker Pass are no longer sold; the
+      // prices of the project report are on /pricing. Not permanent: the page
+      // and its code are kept until the owner decides to delete them.
+      {
+        source: "/:locale(en|ar)/tokens",
+        destination: "/:locale/pricing",
+        permanent: false,
+      },
       // The workshop/tenant inventory (/inventory, formerly /dashboard/inventory)
       // was retired in 2026-11 (consolidation O3). Old links land on the
       // customer's own inventory, the surviving inventory page.

@@ -2,7 +2,6 @@
 
 import { useLocale, useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/navigation";
 import { IsolatedTitle } from "@/components/ltr-isolate";
 import { formatPrice } from "@/lib/parts/format";
 import { formatDeliveryDate, type ShippingTier } from "@/lib/store/delivery";
@@ -97,10 +96,7 @@ export function OrderSummary({
                   month: "short",
                   year: "numeric",
                 }),
-              })}{" "}
-              <Link href="/pricing#credits" className="font-semibold text-cobalt hover:underline">
-                {tCr("howCreditsLink")}
-              </Link>
+              })}
             </p>
           )}
         </div>

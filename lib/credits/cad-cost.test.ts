@@ -60,15 +60,13 @@ describe("the published CAD price is the charged price", () => {
     }
   });
 
-  it("the published copy says the same thing in both languages", () => {
-    // If the price ever changes, these fail until /pricing and the home page say so.
+  it("the price is no longer published: no customer page names a credit (2026-12-01)", () => {
+    // The charge itself is unchanged for anyone who still holds a balance.
     expect(PUBLISHED_CAD_CREDITS).toBe(1);
-    expect(en.Pricing.creditCostText).toContain("One credit");
-    expect(ar.Pricing.creditCostText).toContain("الرصيد الواحد");
-    expect(en.SiteV2.credStep3Text).toContain("One credit");
-    // The versions in the copy come from CAD_GENERATIONS, not from a literal.
-    expect(en.Pricing.creditCostText).toContain("{n}");
-    expect(ar.Pricing.creditCostText).toContain("{n}");
+    for (const messages of [en, ar]) {
+      expect(JSON.stringify(messages.Pricing)).not.toMatch(/credit|رصيد|أرصدة/i);
+      expect(messages.SiteV2).not.toHaveProperty("credStep3Text");
+    }
   });
 
   it("rewards are rebates, not refunds", () => {

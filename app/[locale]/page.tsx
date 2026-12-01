@@ -18,7 +18,7 @@ import { TrackClick } from "@/components/analytics/track-click";
 import { FeatureVideoSection } from "@/components/feature-video-section";
 import { YoutubeLinks } from "@/components/marketing/youtube-links";
 import { IsolatedTitle } from "@/components/ltr-isolate";
-import { BlueprintDecor, ChoiceHead, CreditsFlow, SectionHead, V2_TITLE } from "@/components/marketing/v2";
+import { BlueprintDecor, ChoiceHead, IdeaFlow, SectionHead, V2_TITLE } from "@/components/marketing/v2";
 import { turnstileEnabledForPages } from "@/lib/turnstile-server";
 import { getFeaturedParts, getStoreFacets } from "@/lib/store/public-catalog";
 import { categoryLabel } from "@/lib/store/category-label";
@@ -26,7 +26,6 @@ import { pageMetadata } from "@/lib/seo";
 import { CadChampionsSideButton } from "@/components/home/cad-champions-side-button";
 import { VIDEOS, homeVideoSlug, videoBase, videoJsonLd } from "@/lib/videos";
 import { cn } from "@/lib/utils";
-import { tokenCopyParams } from "@/lib/billing/config";
 
 // Home (P3-03, plan 5.2; the former /v2 home, the only home since the site_v2
 // flag was retired in 2026-11). ISR: static per locale. Nothing per-visitor is
@@ -152,7 +151,6 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                 text={t("choiceIdeaText")}
               />
               <p className="text-[11px] leading-relaxed text-mutedtext">{t("choiceIdeaDatasheet")}</p>
-              <p className="text-[11px] leading-relaxed text-mutedtext">{t("choiceIdeaTokens", tokenCopyParams())}</p>
               <div className="mt-auto space-y-2">
                 <TrackClick event="path_chosen" params={{ path: "plan" }}>
                   <Button asChild size="lg" className="w-full rounded-2xl">
@@ -283,8 +281,8 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
         {/* 5b. Approved customer reviews (P4-03): nothing until three are approved. */}
         <ReviewsStrip locale={locale} />
 
-        {/* 6. How credits work: one diagram, then the full rules on /pricing#credits. */}
-        <CreditsFlow locale={locale} />
+        {/* 6. From an idea to a report: one diagram, then the prices on /pricing. */}
+        <IdeaFlow locale={locale} />
 
         {/* 7. The trust block is rendered site-wide above the footer (layout), so it is not repeated here. */}
 

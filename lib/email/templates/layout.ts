@@ -161,7 +161,7 @@ export type EmailDoc = {
   /** Optional label/value lines (e.g. balances). */
   facts?: { label: string; value: string }[];
   cta: { label: string; url: string };
-  /** Include the shared "how to use your credits" block (default true). */
+  /** Include the shared "how to use your credits" block. Off unless asked for (2026-12-01: credits are no longer shown to customers). */
   howTo?: boolean;
   /** One-tap rating row under the button: a question + one link per score. */
   rating?: { question: string; options: { label: string; url: string }[] };
@@ -172,7 +172,7 @@ export type EmailDoc = {
 export function buildEmail(doc: EmailDoc): Rendered {
   const { locale, links } = doc;
   const c = COPY[locale];
-  const howTo = doc.howTo !== false;
+  const howTo = doc.howTo === true;
   const learnUrl = creditsPageUrl(links, locale);
   const unsub = links.unsubscribeUrl.trim();
   const reason = doc.orderEmail ? c.orderReason : c.reason;

@@ -1,167 +1,58 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import {
-  ArrowRight,
-  Box,
-  CircuitBoard,
-  Coins,
-  FolderKanban,
-  Gift,
-  GraduationCap,
-  ListChecks,
-  MessageCircle,
-  PencilRuler,
-  Rocket,
-  RotateCcw,
-  ShoppingBag,
-  Sparkles,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, Box, PencilRuler, Rocket, type LucideIcon } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { PricingViewed } from "@/components/analytics/pricing-viewed";
-import { TrackClick } from "@/components/analytics/track-click";
-import { CreditsOverview } from "@/components/credits/credits-overview";
-import { MessagesScope } from "@/components/i18n/messages-scope";
-import { InvitePrice } from "@/components/pricing/invite-price";
-import { getContactPhone } from "@/lib/contact-phone-server";
-import { CAD_GENERATIONS, ORDER_DELIVERED_CREDITS, PROJECT_LIMIT } from "@/lib/credits/constants";
-import { MAKER_PASS, tokenCopyParams } from "@/lib/billing/config";
+import { SIZE_IDS } from "@/lib/evaluation/settings";
+import { reportPriceQar } from "@/lib/evaluation/sizes";
+import { formatQar as money } from "@/lib/format/money";
 import { metaFor } from "@/lib/meta";
-import { IDEATION } from "@/lib/studio/tiers";
-import type { Plan } from "@/lib/pricing/defaults";
-import { formatPerOutput, formatQar, isContactPlan, planOrderDesktop, planOrderMobile } from "@/lib/pricing/plans";
-import { getPricingPlans, getServicePrices } from "@/lib/store/public-catalog";
+import { formatQar } from "@/lib/pricing/plans";
+import { getPriceRules, getServicePrices } from "@/lib/store/public-catalog";
 import { cn } from "@/lib/utils";
 
 export const generateMetadata = metaFor("pricing");
 
-// Literal class names so Tailwind generates them: phones follow the DOM order
-// (mobile order), lg follows the desktop order. One markup, two orders.
-const ORDER = ["order-1", "order-2", "order-3", "order-4"] as const;
-const LG_ORDER = ["lg:order-1", "lg:order-2", "lg:order-3", "lg:order-4"] as const;
-
-// Pricing (P1-06 / P1-07 / P1-10). Static: the only data read is the cached,
-// cookie-free store_settings (pricing_plans, service_prices; defaults until
-// 0051 runs). Plans are DISPLAY-ONLY: no billing, the CTAs open a project, a
-// WhatsApp chat or the contact form. Every number comes from the settings
-// objects (or lib/credits/constants for the 0042 rules), never from JSX.
+// Pricing (2026-12-01, "idea to product"). Describing an idea and reading its
+// summary costs nothing; the full project report is priced by the size of the
+// project; going further is priced step by step. Static: the only data read is
+// the cached, cookie-free store_settings (evaluation, studio_quote_rule,
+// engineer_services, service_prices; code defaults until the rows exist).
+// Every number comes from those settings, never from JSX or from the copy.
 export default async function PricingPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
 
   const t = await getTranslations("Pricing");
-  const phone = await getContactPhone();
-  const [pricing, services] = await Promise.all([getPricingPlans(), getServicePrices()]);
+  const tSize = await getTranslations("IdeaSummary");
+  const [rules, services] = await Promise.all([getPriceRules(), getServicePrices()]);
   const isRtl = locale === "ar";
   const arrow = cn("h-4 w-4", isRtl && "-scale-x-100");
+  const qar = (n: number) => money(n, locale, { decimals: Number.isInteger(n) ? 0 : 2 });
+  const days = rules.evaluation.order_credit_days;
+  const a = rules.services.assembly;
 
-  const price = formatPerOutput(pricing.overage_per_credit_qar);
-  const days = formatQar(pricing.refund_window_days);
-  const maker = pricing.plans.find((p) => p.id === "maker");
-  const makerProjects = formatQar(
-    maker && !isContactPlan(maker) && maker.active_projects ? maker.active_projects : PROJECT_LIMIT,
-  );
-
-  const mobile = planOrderMobile(pricing.plans);
-  const desktop = planOrderDesktop(pricing.plans);
-
-  const whatsappFor = (text: string) => `${phone.whatsappUrl}?text=${encodeURIComponent(text)}`;
-
-  /** The rows under the price, in the order of the plan table (doc 01 §4.3). */
-  const rowsFor = (plan: Plan): { label: string; value: string }[] => {
-    if (isContactPlan(plan)) {
-      return [
-        { label: t("rowProjects"), value: t("projectsInstitutions") },
-        { label: t("rowAi"), value: t("aiPooled") },
-        { label: t("rowOverage"), value: t("invoice") },
-        { label: t("rowHuman"), value: t("humanInstitutions") },
-        { label: t("rowFab"), value: t("fabNegotiated") },
-        { label: t("rowRefund"), value: t("invoice") },
-      ];
-    }
-    const includesAi = plan.wiring_per_month > 0 || plan.cad_per_month > 0;
-    return [
-      {
-        label: t("rowProjects"),
-        value:
-          plan.active_projects === null
-            ? t("projectsUnlimited")
-            : t("projectsCount", { n: formatQar(plan.active_projects) }),
-      },
-      {
-        label: t("rowAi"),
-        value: includesAi
-          ? t("aiIncluded", { wiring: formatQar(plan.wiring_per_month), cad: formatQar(plan.cad_per_month) })
-          : t("aiFree"),
-      },
-      { label: t("rowOverage"), value: t("overageCredit", { price }) },
-      { label: t("rowHuman"), value: t(`human_${plan.human}`) },
-      {
-        label: t("rowFab"),
-        value: plan.kit_discount_pct > 0 ? t("fabKitDiscount", { pct: formatQar(plan.kit_discount_pct) }) : t("fabList"),
-      },
-      { label: t("rowRefund"), value: t("refundWindow", { days }) },
-    ];
-  };
-
-  const ctaFor = (plan: Plan, primary: boolean) => {
-    const cls = "w-full rounded-full";
-    const variant = primary ? "default" : "outline";
-    if (isContactPlan(plan))
-      return (
-        <div className="space-y-1">
-          <Button asChild size="lg" variant={variant} className={cls}>
-            <Link href="/contact?kind=institution">{t("ctaContact")}</Link>
-          </Button>
-          {/* P2-05: the lab licence page. */}
-          <Link
-            href="/institutions"
-            className="flex min-h-11 items-center justify-center gap-1 text-sm font-semibold text-cobalt hover:text-cobalt-hover"
-          >
-            {t("institutionsLearn")}
-            <ArrowRight className={arrow} />
-          </Link>
-        </div>
-      );
-    if (plan.price_qar_month === 0)
-      return (
-        <Button asChild size="lg" variant={variant} className={cls}>
-          <Link href="/projects/new">{t("ctaStart")}</Link>
-        </Button>
-      );
-    return (
-      <TrackClick event="pricing_viewed" params={{ plan: plan.id }}>
-        <Button asChild size="lg" variant={variant} className={cls}>
-          <a
-            href={whatsappFor(t("whatsappText", { plan: t(`plan_${plan.id}`) }))}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <MessageCircle className="h-4 w-4" aria-hidden />
-            {t("ctaWhatsApp")}
-          </a>
-        </Button>
-      </TrackClick>
-    );
-  };
-
-  const tokenCopy = tokenCopyParams();
-  const welcome = String(IDEATION.welcomeTokens);
-  const creditCards: { icon: LucideIcon; title: string; text: string }[] = [
-    { icon: CircuitBoard, title: t("creditCostTitle"), text: t("creditCostText", { n: formatQar(CAD_GENERATIONS) }) },
-    { icon: ListChecks, title: t("creditFreeTitle"), text: t("creditFreeText") },
-    { icon: RotateCcw, title: t("creditBackTitle"), text: t("creditBackText", { days, price }) },
-    { icon: FolderKanban, title: t("creditProjectsTitle"), text: t("creditProjectsText", { n: makerProjects }) },
+  const steps: { id: string; title: string; price: string; text: string }[] = [
+    { id: "parts", title: t("step_parts"), price: t("step_parts_price"), text: t("step_parts_text") },
     {
-      icon: ShoppingBag,
-      title: t("creditEarnTitle"),
-      text: t("creditEarnText", {
-        wiring: formatQar(ORDER_DELIVERED_CREDITS.wiring),
-        cad: formatQar(ORDER_DELIVERED_CREDITS.cad),
-      }),
+      id: "case",
+      title: t("step_case"),
+      price: t("step_case_price", { base: qar(rules.print.base_qar), gram: qar(rules.print.per_gram_qar) }),
+      text: t("step_case_text"),
     },
-    { icon: GraduationCap, title: t("creditEduTitle"), text: t("creditEduText") },
+    {
+      id: "wired",
+      title: t("step_wired"),
+      price: t("step_wired_price", { base: qar(a.base_qar), part: qar(a.per_component_qar), connection: qar(a.per_connection_qar) }),
+      text: t("step_wired_text"),
+    },
+    {
+      id: "engineer",
+      title: t("step_engineer"),
+      price: t("step_engineer_price", { price: qar(rules.evaluation.engineer_hour_qar) }),
+      text: t("step_engineer_text"),
+    },
   ];
 
   const serviceCards: {
@@ -204,7 +95,7 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
 
   const linkCls = "font-semibold text-cobalt hover:underline";
   const faqs: { q: string; a: React.ReactNode }[] = [
-    { q: t("faq1Q"), a: t("faq1A", { price, days }) },
+    { q: t("faq1Q"), a: t("faq1A") },
     { q: t("faq2Q"), a: t("faq2A") },
     { q: t("faq3Q"), a: t("faq3A") },
     {
@@ -227,8 +118,7 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
         ),
       }),
     },
-    { q: t("faq6Q"), a: t("faq6A", { n: makerProjects }) },
-    { q: t("faq7Q"), a: t("faq7A", tokenCopy) },
+    { q: t("faq6Q"), a: t("faq6A", { days }) },
   ];
 
   return (
@@ -240,181 +130,65 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
           <span className="h-2 w-2 rounded-full bg-cobalt" />
           <span className="kicker text-mutedtext">{t("kicker")}</span>
         </span>
-        <h1 className="max-w-3xl text-balance title-page">
-          {t("heading")}
-        </h1>
-        <p className="max-w-2xl text-base leading-relaxed text-body sm:text-lg">{t("sub", { price, days })}</p>
+        <h1 className="max-w-3xl text-balance title-page">{t("heading")}</h1>
+        <p className="max-w-2xl text-base leading-relaxed text-body sm:text-lg">{t("sub")}</p>
+        <div>
+          <Button asChild size="lg" className="rounded-full">
+            <Link href="/projects/new">
+              {t("ctaStart")}
+              <ArrowRight className={cn("ms-2", arrow)} aria-hidden />
+            </Link>
+          </Button>
+        </div>
       </section>
 
-      {/* Plans: Studio first on wide screens (anchor), Maker first on phones. */}
-      <section aria-labelledby="plans-heading" className="animate-fade-up delay-1 space-y-5">
+      {/* The full report, by project size */}
+      <section aria-labelledby="sizes-heading" className="animate-fade-up delay-1 space-y-5" data-testid="pricing-sizes">
         <div className="space-y-1 px-1">
-          <h2 id="plans-heading" className="text-balance title-section">
-            {t("plansHeading")}
+          <h2 id="sizes-heading" className="text-balance title-section">
+            {t("sizesHeading")}
           </h2>
-          <p className="max-w-2xl text-sm leading-relaxed text-body">{t("plansIntro")}</p>
+          <p className="max-w-2xl text-sm leading-relaxed text-body">{t("sizesIntro")}</p>
         </div>
-
         <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-          {mobile.map((plan, i) => {
-            const target = !isContactPlan(plan) && plan.target === true;
-            const d = desktop.findIndex((p) => p.id === plan.id);
-            return (
-              <li
-                key={plan.id}
-                className={cn(
-                  "neu relative flex min-w-0 flex-col gap-5 p-6",
-                  ORDER[i],
-                  LG_ORDER[d],
-                  target && "ring-2 ring-cobalt/60",
-                )}
-              >
-                <div className="space-y-1">
-                  {target && (
-                    <span className="mb-2 inline-flex w-fit rounded-full bg-cobalt px-3 py-1 text-[11px] font-semibold text-white shadow-neu-sm">
-                      {t("targetBadge")}
-                    </span>
-                  )}
-                  <h3 className="text-xl font-extrabold tracking-tight text-heading">{t(`plan_${plan.id}`)}</h3>
-                  <p className="text-sm text-mutedtext">{t(`for_${plan.id}`)}</p>
-                </div>
-
-                <p className="min-h-[3.25rem] text-heading">
-                  <span className="sr-only">{t("rowPrice")}: </span>
-                  {isContactPlan(plan) ? (
-                    <span className="text-lg font-bold">{t("priceInstitutions")}</span>
-                  ) : plan.price_qar_month === 0 ? (
-                    <span className="text-3xl font-extrabold tracking-tight">{t("priceFree")}</span>
-                  ) : (
-                    <>
-                      <span className="text-3xl font-extrabold tabular-nums tracking-tight">
-                        {t("priceAmount", { n: formatQar(plan.price_qar_month) })}
-                      </span>{" "}
-                      <span className="text-sm text-mutedtext">{t("perMonth")}</span>
-                    </>
-                  )}
-                </p>
-
-                <dl className="flex-1 space-y-3 border-t border-borderstrong/40 pt-4 text-sm">
-                  {rowsFor(plan).map((row) => (
-                    <div key={row.label} className="space-y-0.5">
-                      <dt className="text-xs font-semibold text-mutedtext">{row.label}</dt>
-                      <dd className="tabular-nums text-heading">{row.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-
-                {ctaFor(plan, target)}
-              </li>
-            );
-          })}
-        </ul>
-
-        <p className="px-1 text-sm text-body">{t("paidNote")}</p>
-      </section>
-
-      {/* How credits work — explained once; /credits redirects here. */}
-      <section id="credits" className="neu animate-fade-up delay-2 scroll-mt-24 space-y-6 card-pad">
-        <div className="max-w-2xl space-y-2">
-          <span className="kicker text-cobalt">{t("creditsKicker")}</span>
-          <h2 className="text-balance title-section">
-            {t("creditsHeading")}
-          </h2>
-          <p className="text-sm leading-relaxed text-body sm:text-base">{t("creditsIntro", { price })}</p>
-        </div>
-
-        {/* The signed-in visitor's own balance (client; nothing until it loads). */}
-        <MessagesScope scope="pricing">
-          <CreditsOverview />
-          {/* Price experiment (P4-02): display only, read in the browser so the page stays static. */}
-          <InvitePrice listed={pricing.overage_per_credit_qar} />
-        </MessagesScope>
-
-        <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {creditCards.map(({ icon: Icon, title, text }) => (
-            <li key={title} className="min-w-0 tile">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-cobalt shadow-neu-sm">
-                <Icon className="h-5 w-5" strokeWidth={1.5} aria-hidden />
-              </span>
-              <h3 className="mt-4 title-card">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-mutedtext">{text}</p>
+          {SIZE_IDS.map((id) => (
+            <li key={id} className="neu flex min-w-0 flex-col gap-3 p-6" data-testid={`pricing-size-${id}`}>
+              <h3 className="text-xl font-extrabold tracking-tight text-heading">{tSize(`size_${id}`)}</h3>
+              <p className="flex-1 text-sm leading-relaxed text-mutedtext">{t(`size_${id}_text`)}</p>
+              <p className="border-t border-borderstrong/40 pt-3 text-heading">
+                <span className="block text-xs font-semibold text-mutedtext">{t("sizeReportLabel")}</span>
+                <span className="text-3xl font-extrabold tabular-nums tracking-tight" dir="ltr">
+                  {qar(reportPriceQar(id, rules.evaluation))}
+                </span>
+              </p>
             </li>
           ))}
-          <li className="min-w-0 tile">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-cobalt shadow-neu-sm">
-              <Gift className="h-5 w-5" strokeWidth={1.5} aria-hidden />
-            </span>
-            <h3 className="mt-4 title-card">{t("creditTopupTitle")}</h3>
-            <p className="mt-2 text-sm leading-relaxed text-mutedtext">{t("creditTopupText", { price })}</p>
-            <a
-              href={whatsappFor(t("topupWhatsappText"))}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-cobalt hover:text-cobalt-hover"
-            >
-              {t("creditTopupCta")}
-              <ArrowRight className={arrow} aria-hidden />
-            </a>
-          </li>
         </ul>
-
-        {/* Two currencies, one plain explanation (F-008). */}
-        <div className="space-y-4">
-          <div className="max-w-2xl space-y-1">
-            <h3 className="title-card">{t("tcHeading")}</h3>
-            <p className="text-sm leading-relaxed text-body">{t("tcIntro")}</p>
-          </div>
-          <div className="grid gap-5 md:grid-cols-2">
-            <div className="min-w-0 tile">
-              <h4 className="title-card">{t("tcTokensTitle")}</h4>
-              <p className="mt-2 text-sm leading-relaxed text-mutedtext">{t("tcTokensText", { ...tokenCopy, welcome })}</p>
-            </div>
-            <div className="min-w-0 tile">
-              <h4 className="title-card">{t("tcCreditsTitle")}</h4>
-              <p className="mt-2 text-sm leading-relaxed text-mutedtext">{t("tcCreditsText", { days, price })}</p>
-            </div>
-          </div>
-          <p className="text-sm font-semibold leading-relaxed text-heading">{t("tcFlow")}</p>
-        </div>
-
-        <p className="neu-inset px-5 py-4 text-sm font-semibold leading-relaxed text-heading sm:text-base">
-          {t("lossLine", { price })}
-        </p>
+        <p className="max-w-2xl px-1 text-sm leading-relaxed text-body">{t("sizesBack", { days })}</p>
       </section>
 
-      {/* Ideation tokens (2026-10-18): pay-per-use first, the optional Maker Pass beside it. */}
-      <section id="tokens" aria-labelledby="tokens-heading" className="neu animate-fade-up delay-2 scroll-mt-24 space-y-5 card-pad">
+      {/* Going further, step by step */}
+      <section aria-labelledby="steps-heading" className="neu animate-fade-up delay-2 space-y-6 card-pad" data-testid="pricing-steps">
         <div className="max-w-2xl space-y-2">
-          <span className="kicker text-cobalt">{t("tokensKicker")}</span>
-          <h2 id="tokens-heading" className="text-balance title-section">
-            {t("tokensTitle")}
+          <span className="kicker text-cobalt">{t("stepsKicker")}</span>
+          <h2 id="steps-heading" className="text-balance title-section">
+            {t("stepsHeading")}
           </h2>
-          <p className="text-sm leading-relaxed text-body sm:text-base">
-            {t("tokensIntro", { ...tokenCopy, welcome })}
-          </p>
+          <p className="text-sm leading-relaxed text-body sm:text-base">{t("stepsIntro")}</p>
         </div>
-        <ul className="grid gap-5 md:grid-cols-2">
-          <li className="min-w-0 tile">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-cobalt shadow-neu-sm">
-              <Coins className="h-5 w-5" strokeWidth={1.5} aria-hidden />
-            </span>
-            <p className="mt-4 text-sm leading-relaxed text-heading">{t("tokensPayg", tokenCopy)}</p>
-          </li>
-          <li className="min-w-0 tile ring-2 ring-cobalt/50">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-cobalt shadow-neu-sm">
-              <Sparkles className="h-5 w-5" strokeWidth={1.5} aria-hidden />
-            </span>
-            <p className="mt-4 text-sm font-semibold leading-relaxed text-heading">
-              {t("tokensPass", { qar: String(MAKER_PASS.qar), tokens: String(MAKER_PASS.monthlyTokens) })}
-            </p>
-          </li>
-        </ul>
-        <Button asChild>
-          <Link href="/tokens">
-            {t("tokensCta")}
-            <ArrowRight className={cn("ms-1", arrow)} aria-hidden />
-          </Link>
-        </Button>
+        <ol className="grid gap-5 md:grid-cols-2">
+          {steps.map((s, i) => (
+            <li key={s.id} className="tile flex min-w-0 flex-col gap-1.5" data-testid={`pricing-step-${s.id}`}>
+              <h3 className="title-card">
+                <span className="me-2 text-mutedtext">{i + 1}</span>
+                {s.title}
+              </h3>
+              <p className="text-lg font-extrabold tabular-nums text-cobalt">{s.price}</p>
+              <p className="text-sm leading-relaxed text-mutedtext">{s.text}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="text-xs text-mutedtext">{t("stepsNote")}</p>
       </section>
 
       {/* Services, from (P1-07) */}

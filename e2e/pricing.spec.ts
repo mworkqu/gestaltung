@@ -1,64 +1,46 @@
 import { expect, expectLocale, expectNoHorizontalOverflow, LOCALES, msg, test } from "./fixtures";
 
-// /pricing order (CLAUDE.md "PHASE 1.4 PRICING"). One markup, two orders: the
-// DOM is the phone order (planOrderMobile: Maker, Builder, Studio,
-// Institutions) and lg:order-N re-sorts to planOrderDesktop (Studio, Builder,
-// Maker, Institutions). Checked by position, not by class names. These are the
-// defaults in lib/pricing/defaults.ts; the order follows store_settings
-// pricing_plans, so an owner edit that changes prices/anchor/target changes it.
-const MOBILE_ORDER = ["maker", "builder", "studio", "institutions"] as const;
-const DESKTOP_ORDER = ["studio", "builder", "maker", "institutions"] as const;
+// /pricing (2026-12-01): the four project sizes with the price of the full
+// report, then the steps after it. The prices are the defaults in
+// lib/evaluation/settings.ts; an owner edit of store_settings.evaluation
+// changes them.
+const SIZES = ["spark", "build", "lab", "launch"] as const;
+const REPORT_QAR = { spark: 10, build: 25, lab: 50, launch: 50 } as const;
+
+// Words a customer must never meet again (owner, 2026-11-30).
+const BANNED = /\b(credits?|tokens?|tiers?|plans?|sessions?|regenerat\w*)\b/i;
 
 for (const locale of LOCALES) {
-  test(`pricing shows four plans in the right order [${locale}]`, async ({ page }) => {
+  test(`pricing shows the four project sizes and the steps after the report [${locale}]`, async ({ page }) => {
     await page.goto(`/${locale}/pricing`);
     await expectLocale(page, locale);
 
-    const items = page.locator('section[aria-labelledby="plans-heading"] > ul > li');
-    await expect(items).toHaveCount(4);
-
-    // DOM order = phone order.
-    const names = MOBILE_ORDER.map((id) => msg(locale, "Pricing", `plan_${id}`));
-    const domNames = await items.locator("h3").allTextContents();
-    expect(domNames.map((n) => n.trim())).toEqual(names);
-
-    // The cards fade up on entry (a transform): let finite animations end so the
-    // boxes are the final layout.
-    await page.evaluate(() =>
-      Promise.race([
-        Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-        new Promise((r) => setTimeout(r, 3000)),
-      ]),
-    );
-
-    const boxes: { x: number; y: number; width: number; height: number }[] = [];
-    for (let i = 0; i < 4; i++) {
-      const box = await items.nth(i).boundingBox();
-      if (!box) throw new Error(`no box for plan ${names[i]}`);
-      boxes.push(box);
+    for (const id of SIZES) {
+      const card = page.getByTestId(`pricing-size-${id}`);
+      await expect(card.locator("h3")).toHaveText(msg(locale, "IdeaSummary", `size_${id}`));
+      await expect(card).toContainText(String(REPORT_QAR[id]));
     }
-    const byId = Object.fromEntries(MOBILE_ORDER.map((id, i) => [id, boxes[i]])) as Record<
-      (typeof MOBILE_ORDER)[number],
-      (typeof boxes)[number]
-    >;
+    // Sizes are listed smallest first.
+    const names = await page.getByTestId("pricing-sizes").locator("h3").allTextContents();
+    expect(names.map((n) => n.trim())).toEqual(SIZES.map((id) => msg(locale, "IdeaSummary", `size_${id}`)));
 
-    const isDesktop = (page.viewportSize()?.width ?? 0) >= 1024;
-    if (isDesktop) {
-      // One row, four columns, ordered by x (reversed in RTL: the first plan is the right-most).
-      const sign = locale === "ar" ? -1 : 1;
-      const ordered = [...DESKTOP_ORDER].sort((a, b) => sign * (byId[a].x - byId[b].x));
-      expect(ordered).toEqual([...DESKTOP_ORDER]);
-      const ys = boxes.map((b) => b.y);
-      expect(Math.max(...ys) - Math.min(...ys), "all four plans share a row on desktop").toBeLessThanOrEqual(2);
-    } else {
-      // One column, ordered by y, no overlap.
-      const ordered = [...MOBILE_ORDER].sort((a, b) => byId[a].y - byId[b].y);
-      expect(ordered).toEqual([...MOBILE_ORDER]);
-      for (let i = 1; i < MOBILE_ORDER.length; i++) {
-        const prev = byId[MOBILE_ORDER[i - 1]];
-        expect(byId[MOBILE_ORDER[i]].y).toBeGreaterThanOrEqual(prev.y + prev.height - 1);
-      }
-    }
+    for (const id of ["parts", "case", "wired", "engineer"]) await expect(page.getByTestId(`pricing-step-${id}`)).toBeVisible();
+    await expect(page.getByTestId("pricing-step-engineer")).toContainText("250");
+
+    if (locale === "en") expect(await page.locator("main").innerText()).not.toMatch(BANNED);
     await expectNoHorizontalOverflow(page);
+  });
+
+  test(`the old buy page now lands on pricing [${locale}]`, async ({ page }) => {
+    await page.goto(`/${locale}/tokens`);
+    await expect(page).toHaveURL(new RegExp(`/${locale}/pricing$`));
+  });
+
+  test(`the home page explains the price without the old words [${locale}]`, async ({ page }) => {
+    await page.goto(`/${locale}`);
+    const flow = page.getByTestId("home-idea-flow");
+    await expect(flow).toContainText(msg(locale, "SiteV2", "flowStep3Title"));
+    await expect(flow).toContainText("10");
+    if (locale === "en") expect(await flow.innerText()).not.toMatch(BANNED);
   });
 }

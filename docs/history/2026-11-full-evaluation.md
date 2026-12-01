@@ -53,3 +53,22 @@ Same branch. Migration `0117_project_report.sql` is written and **NOT RUN** (see
 - Estimates for CNC, laser and parts the store does not sell: no stored rule or price exists to compute them from. The engine and the table accept those kinds once a rule exists.
 - The owner's cost and margin next to each ladder line in the owner report.
 - An owner notice when a payment is approved by hand in the dashboard (only the automatic approval sends it).
+
+# Round 3: the old words leave the customer screens (2026-12-01)
+
+Same branch. No migration in this round.
+
+- `IDEA_CHARGING` (`lib/studio/tiers.ts`) is off: the idea chat asks for nothing at any size. The rules stay and are tested with the switch on.
+- More 3D designs after the included set need the paid report (`402 report_needed`).
+- Studio: no balance line, no approval dialog, plain button labels; the blocked note points at the report (wiring) or WhatsApp (case design).
+- Header balance chip removed; `/tokens` redirects to `/pricing` (page code kept).
+- `/pricing` rewritten: four project sizes, the steps after the report, services, questions. Home block is now "idea, summary, report".
+- Checkout and order discount lines renamed; the three credit e-mails are never sent (`RETIRED_KINDS`); the first-circuit e-mail says nothing about balances.
+- Guard: `lib/i18n/customer-words.test.ts` fails when a banned word returns to a customer message.
+
+## Waiting for the owner
+
+- Schools, class packs, Institutions and Partners pages still sell credit packs (`WAITING` in the guard test).
+- The case design is still gated by the old rules in the database; a customer without a balance is told to message us.
+- Balances people already hold still work silently; nothing was deleted.
+- The engineer's STEP file request (priced in tokens) is now admin-only.
