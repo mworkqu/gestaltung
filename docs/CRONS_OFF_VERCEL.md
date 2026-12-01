@@ -8,11 +8,19 @@ still correct step by step. This file records only what is **different** when
 Vercel is not there at all, because WORKER.md was written for a world where
 Vercel stayed as the fallback.
 
+> **Resolved 2026-12-01.** All six now run on the Mac under launchd; the gap
+> this section describes lasted about a week. `ops/mac/CRONS.md` is the current
+> authority on what runs when. The rest of this file is kept as the record of
+> what Vercel's departure actually broke, and why the Voltaat job was rebuilt
+> rather than copied.
+
 ## 1. What stopped the moment Vercel went away
 
 The six daily jobs are scheduled by Vercel, in `vercel.json` -> `crons`, and
 Vercel's cron scheduler was the only thing firing them. No Vercel, no schedule:
-nothing errors and nothing is logged, the job simply never runs.
+nothing errors and nothing is logged, the job simply never runs. That is not a
+theoretical cost: meeting reminders ride on the daily `notifications` job, so
+for the week this lasted, a client who booked a meeting was never reminded.
 
 **One of the six has since been rescued, and it no longer resembles its Vercel
 self.** `voltaat-sync` runs on the Mac from
@@ -35,7 +43,9 @@ which is exactly what the route's own guard requires, and the 0–59 s wait leav
 about a minute of margin on that. Widening the wait much further would start
 tripping the guard.
 
-So five of the six are unscheduled, not all six.
+So five of the six were unscheduled, not all six — until 2026-12-01, when the
+other five were given launchd agents of their own through the shared
+`ops/mac/cron-job.sh`.
 `ops/mac/CRONS.md` is the authority on that route — it calls each cron route
 with the `CRON_SECRET` header and reasons job by job about which are safe to
 schedule. Read it before section 2: it and this file describe two different ways
