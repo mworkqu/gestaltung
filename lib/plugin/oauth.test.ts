@@ -4,6 +4,7 @@ import {
   ALL_PLUGIN_SCOPES,
   audienceAllowed,
   checkTokenClaims,
+  knownChatClient,
   mcpResourceUrl,
   PLUGIN_SCOPES,
   scopesFromClaims,
@@ -113,5 +114,29 @@ describe("scopes", () => {
 
   it("is not fooled by a scope that merely contains one of ours", () => {
     expect(scopesFromClaims({ scope: "cart:write:all" })).toEqual([...ALL_PLUGIN_SCOPES]);
+  });
+});
+
+describe("knownChatClient", () => {
+  it("recognises the two chats we publish a plugin for", () => {
+    expect(knownChatClient("https://claude.ai/api/mcp/auth_callback")).toBe("Claude");
+    expect(knownChatClient("https://claude.com/api/mcp/auth_callback")).toBe("Claude");
+    expect(knownChatClient("https://chatgpt.com/connector_platform_oauth_redirect")).toBe("ChatGPT");
+  });
+
+  it("accepts a subdomain of a known host but never a lookalike", () => {
+    expect(knownChatClient("https://api.claude.ai/cb")).toBe("Claude");
+    expect(knownChatClient("https://claude.ai.evil.example/cb")).toBeNull();
+    expect(knownChatClient("https://notclaude.ai/cb")).toBeNull();
+  });
+
+  it("vouches for nothing it cannot read, and nothing over plain http", () => {
+    expect(knownChatClient("http://claude.ai/cb")).toBeNull();
+    expect(knownChatClient("not a url")).toBeNull();
+    expect(knownChatClient("")).toBeNull();
+  });
+
+  it("does not recognise an app that merely names itself after a chat", () => {
+    expect(knownChatClient("https://claude-connector.example.com/cb")).toBeNull();
   });
 });

@@ -142,6 +142,7 @@ struct RootView: View {
                                             goTo: { section = .company($0) })
                 case .money: MoneyView(store: store, company: company)
                 case .inventory: InventoryView(store: store, company: company)
+                case .intake: IntakeView(company: company)
                 case .suppliers: SuppliersView(company: company)
                 case .demand: DemandView(company: company)
                 }
@@ -215,6 +216,11 @@ struct RootView: View {
         guard let company, company.loaded else { return nil }
         switch tab {
         case .inventory: return company.livePartsOnly.count
+        // What is actually waiting for you: drafts to check, plus photos
+        // nobody has described yet.
+        case .intake:
+            let t = company.intake?.totals
+            return (t.map { $0.ready + $0.waiting } ?? 0) == 0 ? nil : (t!.ready + t!.waiting)
         case .suppliers: return company.suppliers.count
         case .demand: return company.unservedDemand.count
         default: return nil

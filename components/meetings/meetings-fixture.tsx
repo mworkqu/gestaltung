@@ -12,6 +12,7 @@ const BASE: Omit<MeetingView, "canChange" | "slots"> = {
   token: "e2e-fixture-token-aaaaaaaaaaaaaaaa",
   label: "Mon 23 Nov · 4:00 pm",
   statusKey: "statusBooked",
+  closedKey: "tooLate",
   mode: "online",
   modeLabel: "Online",
   modeDetail: "Online: we send the meeting link on WhatsApp before the meeting.",
@@ -42,6 +43,17 @@ export function MeetingsFixture() {
       />
       {/* Past the window: the WhatsApp line instead of the buttons. */}
       <MeetingManage view={{ ...BASE, mode: "studio", modeLabel: "At the studio", canChange: false, slots: [] }} />
+      {/* Cancelled: also unchangeable, but for a different reason, so a
+          different line. This is the case that used to read "too late". */}
+      <MeetingManage
+        view={{
+          ...BASE,
+          statusKey: "statusCancelled",
+          closedKey: "closedCancelled",
+          canChange: false,
+          slots: [],
+        }}
+      />
       <MeetingBooking />
     </>
   );

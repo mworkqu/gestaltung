@@ -1,0 +1,24 @@
+# Build products. `build/` is where xcodebuild archives and exports land;
+# it is ~240 MB and entirely reproducible from this source.
+build/
+DerivedData/
+*.xcarchive
+*.ipa
+*.dSYM.zip
+
+# Per-user Xcode state: window layout, breakpoints, scheme selection.
+# Not shared, changes on every open.
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+
+# macOS
+.DS_Store
+
+# Never commit signing keys. The App Store Connect key lives in
+# ~/.appstoreconnect/private_keys/ and is passed to xcodebuild by path.
+*.p8
+*.p12
+*.mobileprovision
+*.cer

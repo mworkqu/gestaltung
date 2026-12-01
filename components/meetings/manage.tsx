@@ -14,6 +14,8 @@ export type MeetingView = {
   token: string;
   label: string;
   statusKey: string;
+  /** Which line to show when the client cannot change it online. */
+  closedKey: string;
   mode: "online" | "studio";
   modeLabel: string;
   modeDetail: string;
@@ -188,7 +190,7 @@ export function MeetingManage({ view }: { view: MeetingView }) {
             </>
           ) : (
             <div className="space-y-2" data-testid="meeting-too-late">
-              <p className="text-sm text-body">{t("tooLate")}</p>
+              <p className="text-sm text-body">{t(view.closedKey)}</p>
               <a href={view.whatsappUrl} className={ghost}>
                 {t("whatsapp")}
               </a>

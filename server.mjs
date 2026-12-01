@@ -81,6 +81,16 @@ const app = next({
   port: PUBLIC_PORT,
 });
 
+// The arrivals AI (lib/mobile/arrivals-ai-server.ts) runs on this same Mac and
+// takes a lot of its memory, so it only works while nobody is using the site.
+// This is how it knows: the time of the last request that was a person (or the
+// owner's dashboard) rather than the staff app's own calls or a crawler.
+const CRAWLER = /bot|crawl|spider|slurp|monitor|uptime|headless|preview|curl|wget/i;
+function isSiteUse(req) {
+  if ((req.url ?? "").startsWith("/api/mobile/")) return false;
+  return !CRAWLER.test(req.headers["user-agent"] ?? "bot");
+}
+
 async function main() {
   await app.prepare();
   const handler = app.getRequestHandler();
@@ -90,6 +100,7 @@ async function main() {
     // "close" fires once the response is done either way, so a dropped
     // connection is recorded with the status it got.
     const startedAt = Date.now();
+    if (isSiteUse(req)) globalThis.__gestaltungLastSiteUse = startedAt;
     res.on("close", () => accessLog.record(req, res, startedAt));
     return handler(req, res);
   });

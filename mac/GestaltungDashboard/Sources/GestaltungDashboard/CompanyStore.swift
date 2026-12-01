@@ -40,9 +40,20 @@ final class CompanyStore {
     /// rather than writing `own_stock` behind their back.
     private let session: SiteSession?
     private let stockAPI: StockAPI?
+    private let intakeAPI: IntakeAPI?
     /// True once a refresh token for the site is on this Mac.
     var siteSignedIn = false
     var siteSignInError: String?
+
+    /// The photo inbox: pictures of things not in the catalogue yet, and the
+    /// drafts Claude has written for them. Empty until `refreshIntake()`.
+    var intake: IntakeAPI.View_?
+    var intakeError: String?
+    var intakeBusy = false
+
+    /// What the employees photographed on the staff phones, read from the
+    /// folder on this Mac. Not products: see Arrivals.swift.
+    var arrivals: [Arrival] = []
 
     init(config: Config?) {
         if let config {
@@ -51,11 +62,13 @@ final class CompanyStore {
             let session = SiteSession(config: config)
             self.session = session
             self.stockAPI = StockAPI(config: config, session: session)
+            self.intakeAPI = IntakeAPI(config: config, session: session)
         } else {
             self.supabase = nil
             self.writer = nil
             self.session = nil
             self.stockAPI = nil
+            self.intakeAPI = nil
         }
     }
 
@@ -396,6 +409,117 @@ final class CompanyStore {
         } catch {
             writeError = error.localizedDescription
             return false
+        }
+    }
+
+    // MARK: - The photo inbox
+
+    /// What is waiting to be looked at, and what Claude has already described.
+    func refreshIntake() async {
+        guard let intakeAPI else { return }
+        intakeBusy = true; intakeError = nil
+        defer { intakeBusy = false }
+        do {
+            intake = try await intakeAPI.load()
+        } catch {
+            intakeError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Arrivals from the staff phones
+
+    func refreshArrivals() {
+        arrivals = ArrivalsFolder.load()
+    }
+
+    /// Approve one arrival: its photo goes into the photo inbox, where it is
+    /// described and where Add is pressed. Nothing reaches the store here.
+    /// The note file remembers which inbox photo it became.
+    func approveArrival(_ arrival: Arrival) async {
+        guard let intakeAPI else { return }
+        intakeBusy = true; intakeError = nil
+        defer { intakeBusy = false }
+        do {
+            let data = try Data(contentsOf: arrival.photo)
+            let path = try await intakeAPI.upload(data, contentType: "image/jpeg")
+            try ArrivalsFolder.mark(arrival.id, "inbox", path)
+            await journal.record(what: "Approved a staff photo into the inbox", table: "part-intake (storage)",
+                                 detail: "\(arrival.id) → \(path)", outcome: "ok")
+        } catch {
+            intakeError = error.localizedDescription
+        }
+        refreshArrivals()
+        await refreshIntake()
+    }
+
+    /// Set one aside without sending it anywhere. The photo stays in the folder.
+    func skipArrival(_ arrival: Arrival) {
+        do { try ArrivalsFolder.mark(arrival.id, "skipped", true) } catch { intakeError = error.localizedDescription }
+        refreshArrivals()
+    }
+
+    /// Put pictures in the inbox. This adds NOTHING to the store: they sit in
+    /// a private bucket until Claude has described them and you press Add.
+    @discardableResult
+    func addPhotos(_ files: [(data: Data, contentType: String)]) async -> Int {
+        guard let intakeAPI else { return 0 }
+        intakeBusy = true; intakeError = nil
+        defer { intakeBusy = false }
+        var saved = 0
+        for file in files {
+            do {
+                _ = try await intakeAPI.upload(file.data, contentType: file.contentType)
+                saved += 1
+            } catch {
+                // Keep going: one bad photo should not stop the rest of a drop.
+                intakeError = error.localizedDescription
+            }
+        }
+        if saved > 0 { await refreshIntake() }
+        return saved
+    }
+
+    /// Turn one draft into a part on the shelf, with the count you typed.
+    func applyDraft(_ file: IntakeAPI.DraftFile, qty: Int) async -> Bool {
+        guard let intakeAPI else { return false }
+        writing = true; writeError = nil; writeNote = nil
+        defer { writing = false }
+        do {
+            let out = try await intakeAPI.apply(draft: file.path, qty: qty)
+            await journal.record(what: out.created ? "Created part from a photo and counted \(qty)" : "Counted \(qty) from a photo",
+                                 table: "parts, own_stock (via the site)",
+                                 detail: file.draft.title, outcome: out.plain)
+            writeNote = out.plain
+            await refreshIntake()
+            await refresh()
+            return true
+        } catch {
+            writeError = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Throw a draft away without creating anything.
+    func discardDraft(_ file: IntakeAPI.DraftFile) async {
+        guard let intakeAPI else { return }
+        do {
+            try await intakeAPI.discard(draft: file.path)
+            await journal.record(what: "Discarded a photo draft", table: "part-intake (storage)",
+                                 detail: file.draft.title, outcome: "Nothing was created.")
+            await refreshIntake()
+        } catch {
+            intakeError = error.localizedDescription
+        }
+    }
+
+    /// Drop a photo nobody has drafted yet.
+    func discardPhoto(_ photo: IntakeAPI.Photo) async {
+        guard let intakeAPI else { return }
+        do {
+            try await intakeAPI.discard(photo: photo.path)
+            await refreshIntake()
+        } catch {
+            intakeError = error.localizedDescription
         }
     }
 

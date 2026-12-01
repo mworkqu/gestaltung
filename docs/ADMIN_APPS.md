@@ -10,6 +10,7 @@ change a single page.
 |---|---|---|
 | `mobile/GestaltungPhone/` | SwiftUI app | iPhone **and iPad** — one universal build |
 | `mac/GestaltungDashboard/` | SwiftUI app, a Swift package | this Mac |
+| `mobile/GestaltungStaff/` | SwiftUI app for employees, built to be tiny (about 0.4 MB): meetings, jobs, shelf | iPhone only |
 
 Two codebases, three devices. A change to the phone app reaches iPad as well;
 the Mac app is the only one that has to be changed separately.
@@ -51,9 +52,18 @@ Five endpoints, all admin-only, all under `app/api/mobile/`:
 | `GET /api/mobile/products` | one product as the apps see it | no |
 | `PATCH /api/mobile/products` | rename a product or change its price — nothing else, and it can create nothing | **yes** |
 | `POST /api/mobile/stock` | units onto our own shelf; creates the part first if the catalogue lacks it | **yes** |
+| `GET /api/mobile/intake` | the photo inbox: pictures waiting, drafts ready, signed thumbnail URLs | no |
+| `POST /api/mobile/intake` | store one photo. It becomes nothing else — no part, no product, no shelf | **yes**, storage only |
+| `DELETE /api/mobile/intake` | drop a photo nobody has described yet | **yes**, storage only |
+| `POST /api/mobile/intake/apply` | one draft + the count you typed → a part on the shelf (or discard it) | **yes** |
 
-Those two are the whole write surface. Everything else an app can reach is a
-read. Neither can touch orders, customers or projects.
+That is the whole write surface. Everything else an app can reach is a read,
+and none of it can touch orders, customers or projects.
+
+The two intake writes that create a part — `POST /api/mobile/stock` and
+`POST /api/mobile/intake/apply` — end in the same `applyShelfUnits` call, so
+there is still exactly one implementation of "what happens when something goes
+on our shelf". See `docs/PART_INTAKE.md` for the photo flow.
 
 The apps decode by field name. If you rename or reshape what one of those
 returns, change the matching Swift model in the same commit, or the app will

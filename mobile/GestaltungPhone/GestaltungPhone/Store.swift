@@ -131,6 +131,62 @@ final class Store {
         }
     }
 
+    // MARK: - The photo inbox
+
+    /// Photos waiting and drafts ready. Nil until the Intake screen is opened.
+    var intake: IntakeView?
+    var intakeError: String?
+    var intakeBusy = false
+
+    func refreshIntake() async {
+        intakeBusy = true
+        intakeError = nil
+        defer { intakeBusy = false }
+        do {
+            intake = try await api.intake()
+        } catch {
+            intakeError = error.localizedDescription
+        }
+    }
+
+    /// Photograph something and put it in the inbox. This adds NOTHING to the
+    /// store: the picture waits for Claude, and for you to press Add after.
+    @discardableResult
+    func addPhoto(_ data: Data, contentType: String) async -> Bool {
+        intakeBusy = true
+        intakeError = nil
+        defer { intakeBusy = false }
+        do {
+            _ = try await api.uploadPhoto(data, contentType: contentType)
+            await refreshIntake()
+            return true
+        } catch {
+            intakeError = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Turn one draft into a part on our shelf, with the count you typed.
+    func applyDraft(_ path: String, qty: Int) async -> IntakeApplyResult {
+        do {
+            let out = try await api.applyDraft(path, qty: qty)
+            await refreshIntake()
+            await refreshBusiness()
+            return .done(out)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    func discardDraft(_ path: String) async {
+        do {
+            try await api.discardDraft(path)
+            await refreshIntake()
+        } catch {
+            intakeError = error.localizedDescription
+        }
+    }
+
     // MARK: - The catalogue
 
     /// One category of the catalogue, or everything when `category` is nil.

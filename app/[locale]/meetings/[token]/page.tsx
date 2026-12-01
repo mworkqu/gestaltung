@@ -27,6 +27,20 @@ const STATUS_KEY = {
   paid: "statusPaid",
 } as const;
 
+// Why the client cannot move or cancel online. canChangeOnline() is false for
+// two different reasons — the 24-hour window has closed, or the meeting is no
+// longer live — and they do not read the same. Telling someone who has just
+// cancelled that it is "too late to change online" answers a question they
+// never asked.
+const CLOSED_KEY = {
+  booked: "tooLate",
+  cancelled: "closedCancelled",
+  no_show: "closedMissed",
+  done: "closedPast",
+  invoiced: "closedPast",
+  paid: "closedPast",
+} as const;
+
 export default async function MeetingPage({ params }: { params: Promise<{ locale: string; token: string }> }) {
   const { locale: rawLocale, token } = await params;
   setRequestLocale(rawLocale);
@@ -58,6 +72,7 @@ export default async function MeetingPage({ params }: { params: Promise<{ locale
     token,
     label: slotLabel(booking.starts_at, locale, settings),
     statusKey: STATUS_KEY[booking.status] ?? "statusBooked",
+    closedKey: CLOSED_KEY[booking.status] ?? "tooLate",
     mode: booking.mode,
     modeLabel: modeLabel(booking.mode, locale),
     modeDetail: modeLine(booking.mode, locale),

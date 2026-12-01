@@ -21,6 +21,7 @@ struct StockView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
+                intakeLink
 
                 if let message = store.businessError, store.business == nil {
                     ErrorBanner(message: message)
@@ -60,6 +61,41 @@ struct StockView: View {
                     .font(.system(size: 15, weight: .semibold))
             }
         }
+    }
+
+    /// Straight to the camera. A new product usually arrives in your hand,
+    /// not at a keyboard: photograph it now, let Claude name it later.
+    private var intakeLink: some View {
+        NavigationLink(value: RootView.Destination.intake) {
+            HStack(spacing: 10) {
+                Image(systemName: "camera.viewfinder")
+                    .font(.system(size: 20))
+                    .foregroundStyle(Viz.series1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Photograph a new product")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Viz.inkPrimary)
+                    Text(intakeHint)
+                        .font(.caption)
+                        .foregroundStyle(Viz.inkSecondary)
+                }
+                Spacer()
+                if (store.intake?.totals.ready ?? 0) > 0 {
+                    Pill(text: "\(store.intake!.totals.ready) ready", color: Viz.good)
+                }
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(Viz.inkMuted)
+            }
+            .padding(14)
+            .background(Viz.surface, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var intakeHint: String {
+        guard let t = store.intake?.totals else { return "It goes to the inbox, not to the store." }
+        if t.ready > 0 { return "\(t.ready) described and waiting for a count." }
+        if t.waiting > 0 { return "\(t.waiting) waiting for Claude to describe." }
+        return "It goes to the inbox, not to the store."
     }
 
     private func tiles(_ b: BusinessSummary) -> some View {

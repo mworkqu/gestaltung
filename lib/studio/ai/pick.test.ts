@@ -244,3 +244,90 @@ describe("mcu builds are untouched by the build class", () => {
     expect(p.components.map((c) => c.partId)).toEqual(expect.arrayContaining(["arduino_uno", "dht22", "led_5mm"]));
   });
 });
+
+/**
+ * A print-only job. The owner's live card (project 680f1340, 2026-11-29):
+ * "Turn this image into a 3D model 90x60 cm." Nothing electrical on it at all,
+ * and the model answered [] — correctly. The picker called that invalid, asked
+ * again, called it invalid again and fell back to the same empty list: two
+ * wasted calls and two red steps on the card for the right answer.
+ */
+describe("a build with nothing to pick", () => {
+  const printOnly = (over: Partial<ProductSpec> = {}) =>
+    spec({
+      name: "Image 3D Model",
+      oneLine: "A 3D printed desktop model based on your reference image.",
+      buildClass: "cad",
+      inputs: ["none"],
+      outputs: [],
+      understanding: {
+        goal: "Convert an image into a 3D desktop model.",
+        howItWorks: "The image is translated into a 3D printable model scaled for a desktop.",
+        controller: "",
+        sensors: [],
+        actuators: [],
+        outputs: [],
+      },
+      ...over,
+    });
+
+  it("is never asked: no model call, no parts, no failure", async () => {
+    const m = fakeModel([]);
+    const r = await runPick({ call: m.call, spec: printOnly(), index: INDEX, locale: "en" });
+    if (!r.ok) throw new Error("expected ok");
+    expect(m.prompts).toEqual([]);
+    expect(r.source).toBe("rules");
+    expect(r.value.components).toEqual([]);
+  });
+
+  /**
+   * A card that names something the library has no part for: it IS electrical,
+   * so the model is asked, but there is nothing in the list for it to pick and
+   * the rules add nothing either. One ask, and [] is taken as the answer.
+   */
+  const nothingWeStock = printOnly({
+    understanding: {
+      goal: "Show the room's heat",
+      howItWorks: "A thermal camera paints the wall.",
+      controller: "",
+      sensors: [{ name: "thermal camera", count: 1 }],
+      actuators: [],
+      outputs: [],
+    },
+  });
+
+  it("an empty answer is accepted, not retried", async () => {
+    const m = fakeModel([{ components: [] }, { components: [{ partId: "esp32_devkit" }] }]);
+    const r = await runPick({ call: m.call, spec: nothingWeStock, index: INDEX, locale: "en" });
+    if (!r.ok) throw new Error("expected ok");
+    expect(m.prompts).toHaveLength(1);
+    expect(r.source).toBe("model");
+    expect(r.value.components).toEqual([]);
+  });
+
+  it("a build that SHOULD have parts still gets the retry", async () => {
+    const m = fakeModel([{ components: [] }, { components: [{ partId: "dht22", label: "Sensor" }] }]);
+    const r = await runPick({ call: m.call, spec: spec(), index: INDEX, locale: "en" });
+    if (!r.ok) throw new Error("expected ok");
+    expect(m.prompts).toHaveLength(2);
+    expect(m.prompts[1]).toContain("use only part ids from the library list");
+    expect(r.value.components.map((c) => c.partId)).toEqual(["esp32_devkit", "dht22"]);
+  });
+
+  it("a print-only card on battery power is asked after all: the cell is a part", async () => {
+    const m = fakeModel([{ components: [{ partId: "cell_18650", label: "Cell" }] }]);
+    const r = await runPick({ call: m.call, spec: printOnly({ power: "battery" }), index: INDEX, locale: "en" });
+    if (!r.ok) throw new Error("expected ok");
+    expect(m.prompts).toHaveLength(1);
+    expect(r.value.components.map((c) => c.partId)).toContain("cell_18650");
+  });
+
+  it("hallucinated ids are still rejected, empty-handed build or not", async () => {
+    const m = fakeModel([{ components: [{ partId: "flux_capacitor" }] }, { components: [] }]);
+    const r = await runPick({ call: m.call, spec: nothingWeStock, index: INDEX, locale: "en" });
+    if (!r.ok) throw new Error("expected ok");
+    expect(m.prompts).toHaveLength(2);
+    expect(m.prompts[1]).toContain("flux_capacitor");
+    expect(r.value.components).toEqual([]);
+  });
+});

@@ -21,8 +21,13 @@ enum Config {
     static var reportURL: URL { siteOrigin.appending(path: "api/mobile/report") }
     /// Supply, inventory and demand. `?q=` searches the catalogue.
     static var businessURL: URL { siteOrigin.appending(path: "api/mobile/business") }
-    /// The one endpoint the app posts to: units onto our own shelf.
+    /// Units onto our own shelf.
     static var stockURL: URL { siteOrigin.appending(path: "api/mobile/stock") }
+    /// The photo inbox: a picture of something not in the catalogue yet. Posting
+    /// here stores the photo and nothing else — no part, no product, no shelf.
+    static var intakeURL: URL { siteOrigin.appending(path: "api/mobile/intake") }
+    /// Turning one of Claude's drafts into a part, with the count you typed.
+    static var intakeApplyURL: URL { siteOrigin.appending(path: "api/mobile/intake/apply") }
     /// The catalogue to browse by category, and the one edit the app can make:
     /// a product's name or its price.
     static var productsURL: URL { siteOrigin.appending(path: "api/mobile/products") }

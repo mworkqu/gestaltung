@@ -1,10 +1,33 @@
-# The 6 crons in vercel.json — nothing is scheduled on the Mac yet
+# The 6 crons in vercel.json — all scheduled on the Mac since 2026-12-01
 
 Vercel ran these for us and injected the `Authorization: Bearer $CRON_SECRET`
-header itself. On the Mac nothing calls them, so **right now none of them run.**
-Each route is a plain GET that checks that header, so launchd can call them with:
+header itself. When we left Vercel nothing called them, so for a week **none of
+them ran** — which is why meeting reminders never arrived: they ride on the
+daily `notifications` job.
 
-    curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://gestaltung360.com/api/cron/<name>
+All six now run on this Mac under launchd:
+
+| Label | Script | Qatar time |
+|---|---|---|
+| `com.gestaltung.cron.supplier-refresh` | `cron-job.sh supplier-refresh` | 05:00 daily |
+| `com.gestaltung.cron.delivery-promises` | `cron-job.sh delivery-promises` | 07:00 daily |
+| `com.gestaltung.cron.notifications` | `cron-job.sh notifications` | 07:30 daily |
+| `com.gestaltung.cron.anonymous-cleanup` | `cron-job.sh anonymous-cleanup` | 08:00 Sundays |
+| `com.gestaltung.cron.youtube-retire` | `cron-job.sh youtube-retire` | 10:00 daily |
+| `com.gestaltung.cron.voltaat` | `cron-voltaat.sh` | hourly, minute :20–:39 |
+
+Install or re-install the five with `7-start-crons.command` (re-running it is
+safe). Voltaat keeps its own installer, `5-start-voltaat-cron.command`, because
+its schedule and its outside-request budget are its own.
+
+Stop one:
+
+    launchctl bootout gui/$(id -u)/com.gestaltung.cron.<name>
+
+Each job writes one line per firing to `logs/cron-<name>.log`, with the secret
+stripped from whatever the route echoes back. `cron-job.sh` calls the local
+server on `127.0.0.1:3000`, so a job still runs when the Cloudflare tunnel is
+down. A firing missed because the Mac was asleep is skipped, not queued.
 
 Schedules below are as written in vercel.json (UTC). Qatar is UTC+3, so a launchd
 `StartCalendarInterval` hour = UTC hour + 3.
@@ -22,23 +45,37 @@ Two more cron routes exist in the code but are deliberately **not** in vercel.js
 (`cc-payments-expire`, hourly, and `cc-weekly-progress`, Sundays). They were driven
 by the separate worker service, not by Vercel, so they are out of scope here.
 
-## Recommendation
+## Two of these are on sufferance
 
-Start with **#2 Voltaat sync** only. It is the one that actually gets *better* on the
-Mac: Voltaat was returning 429 (too many requests) to Vercel's data centre, and the
-Mac is on a normal Qatar home/office connection, so the requests look local. Its 20 h
-guard means a double run in one day is refused by the code itself, so a missed or
-repeated launchd firing cannot do damage.
+Both were switched on because the owner asked for all five, not because they earn
+their slot. Turn either off with `launchctl bootout` above; nothing else depends
+on them.
 
-#1 supplier-refresh also has the 20 h guard and would be safe, but it spends Mouser's
-daily API quota, so it is worth turning on deliberately rather than by default.
+**#6 youtube-retire** clears the entire storefront cache on every run, so the first
+visitor after 10:00 waits for a cold page. Worth running only if videos are actually
+being retired.
 
-#3, #4, #5 all send email through Resend — and `RESEND_API_KEY` is currently **not**
-in `.env.local`, so they would do their database work and then fail to send silently.
-Worth fixing the key first.
+**#1 supplier-refresh** spends Mouser's daily API quota (~1000 calls/day cap) whether
+or not prices moved. Its 20 h guard makes a repeated firing harmless, but the quota
+is gone either way.
 
-#6 clears the entire storefront cache on every run, which means a slow first page load
-for everyone afterwards. Low value to run daily from here.
+`RESEND_API_KEY` **is** in `.env.local` as of 2026-12-01, so #3, #4 and #5 can send.
+Before it was set they would have done their database work and failed to send
+silently — check it is still there before trusting an email job.
+
+## First run, 2026-12-01
+
+`notifications` was fired by hand to prove the wiring: `HTTP 200`, and
+`{"claimed":0,"sent":0,"failed":0,"skipped":0,"meetings":{"tomorrow":0,...}}` —
+nothing was queued, so nothing was sent, and the `meetings` block confirms the
+reminders ride on this job. The outbox was checked for queued rows first: firing it
+blind could have sent a week's backlog at once.
+
+The other four were deliberately **not** test-fired. `delivery-promises` emails real
+customers, `youtube-retire` deletes videos, and running `supplier-refresh` would have
+started its 20 h guard and made the next morning's slot skip itself. All five share
+`cron-job.sh`, the same secret and the same auth path, so the one green run covers
+the wiring for all of them.
 
 ## Voltaat sync since 2026-11-24
 

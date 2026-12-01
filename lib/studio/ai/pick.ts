@@ -11,9 +11,12 @@
 // Two failed answers → a minimal default: the power parts, the actuator rules and whatever
 // the card itself promises, led by the mcu — or, on a logic build, by the breadboard and
 // the gate chips the card names, with no mcu at all.
+//
+// A build with no electronics on it at all (a print-only job) is not asked: it has no
+// parts to pick and the rules add none, so the step answers [] from the rules alone.
 
 import type { BuildClass, ClampLog, Pin, ProductSpec, StudioComponent } from "../schema";
-import { classFor, needsController } from "../build-class";
+import { classFor, hasElectronics, needsController } from "../build-class";
 import { applyActuatorRules, capKinds, SUPPLY_BOARD_IDS } from "./actuator-rules";
 import { LABEL_MAX, MAX_COMPONENTS, PICK_RESPONSE_SCHEMA, PICK_SYSTEM, REASON_MAX, pickPrompt } from "./prompts";
 import { outcomeCached, pickKey, type AiCache } from "./cache";
@@ -201,11 +204,20 @@ function nameOf(entry: PickIndexEntry, locale: "en" | "ar", nameFor?: NameFor): 
   return entry.id.replace(/_/g, " ");
 }
 
+/** Everything the rules need to turn an answer into a parts list. */
+export type EnforceOpts = {
+  spec: ProductSpec;
+  index: readonly PickIndexEntry[];
+  locale: "en" | "ar";
+  log: ClampLog;
+  nameFor?: NameFor;
+  pinsOf?: PinsOf;
+  lookup?: Lookup;
+  stockOf?: StockOf;
+};
+
 /** Model answer (any shape) → a rule-abiding parts list. Every change goes to `log`. */
-export function enforcePick(
-  raw: unknown,
-  opts: { spec: ProductSpec; index: readonly PickIndexEntry[]; locale: "en" | "ar"; log: ClampLog; nameFor?: NameFor; pinsOf?: PinsOf; lookup?: Lookup; stockOf?: StockOf },
-): Picked {
+export function enforcePick(raw: unknown, opts: EnforceOpts): Picked {
   const { index, log, locale } = opts;
   const name = (e: PickIndexEntry) => cut(nameOf(e, locale, opts.nameFor), LABEL_MAX);
   const byId = new Map(index.map((e) => [e.id, e]));
@@ -403,16 +415,30 @@ export function enforcePick(
   return { components, reasons };
 }
 
-export function validatePick(
-  raw: unknown,
-  opts: { spec: ProductSpec; index: readonly PickIndexEntry[]; locale: "en" | "ar"; log: ClampLog; nameFor?: NameFor; pinsOf?: PinsOf; lookup?: Lookup; stockOf?: StockOf },
-): { value: Picked | null; errors: string[] } {
+/**
+ * The parts the rules add on their own, with no answer at all. Empty means this
+ * build has no parts of its own: no controller, no power parts, no actuator
+ * rules, nothing the card names.
+ */
+function deterministicFloor(opts: EnforceOpts): Picked {
+  return enforcePick({ components: [] }, { ...opts, log: [] });
+}
+
+export function validatePick(raw: unknown, opts: EnforceOpts): { value: Picked | null; errors: string[] } {
   if (!isObj(raw) || !Array.isArray(raw.components)) return { value: null, errors: ["the answer must be {components:[{partId,label}], reasons}"] };
   const ids = new Set(opts.index.map((e) => e.id));
-  const named = raw.components.map((c) => (isObj(c) ? c.partId : null));
-  if (!named.some((id) => typeof id === "string" && ids.has(id.trim()))) {
-    const unknown = named.filter((id) => typeof id === "string").slice(0, 6).join(", ");
-    return { value: null, errors: [`use only part ids from the library list${unknown ? ` (not: ${unknown})` : ""}`] };
+  const named = raw.components.map((c) => (isObj(c) ? c.partId : null)).filter((id): id is string => typeof id === "string" && id.trim() !== "");
+  if (!named.some((id) => ids.has(id.trim()))) {
+    // Nothing the library knows. Normally that means the model ignored the list
+    // and is worth one more ask — but an EMPTY answer is not that mistake. A
+    // print-only job (project 680f1340, "turn this image into a 3D model") has
+    // no parts to name, and the rules add none either, so [] is the right
+    // answer. Rejecting it cost two model calls and two red steps on the card
+    // and still ended at the same empty list.
+    if (named.length > 0 || deterministicFloor(opts).components.length > 0) {
+      const unknown = named.slice(0, 6).join(", ");
+      return { value: null, errors: [`use only part ids from the library list${unknown ? ` (not: ${unknown})` : ""}`] };
+    }
   }
   return { value: enforcePick(raw, opts), errors: [] };
 }
@@ -430,6 +456,14 @@ export async function runPick(opts: {
   /** W8: the same spec (and language, and library) is answered without a model call. */
   cache?: AiCache | null;
 }): Promise<Outcome<Picked>> {
+  // A build with nothing electrical on it — no inputs, no outputs, no sensors,
+  // no actuators, no controller — has nothing to pick, and the rules add
+  // nothing either. There is no question to ask, so the model is not asked:
+  // the step is instant, costs nothing and cannot come back "invalid".
+  const floor = deterministicFloor({ ...opts, log: [] });
+  if (!floor.components.length && !hasElectronics(opts.spec) && !needsController(opts.spec)) {
+    return { ok: true, value: floor, source: "rules", clampLog: [], problems: [] };
+  }
   return outcomeCached(opts.cache, pickKey(opts), () => pickWithModel(opts));
 }
 
