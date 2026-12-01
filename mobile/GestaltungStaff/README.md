@@ -8,7 +8,11 @@ Four tabs:
 
 - **New item** — the main job. Photograph an item that has just arrived, choose
   its condition (New / Good / Used / Damaged), set the count, optionally say
-  what it is and add a comment, and press **Send to the Mac**. The photo is
+  what it is and add a comment, and press **Send to the Mac**. The phone
+  itself cuts the item out of its background onto plain white before sending
+  (Vision, the same thing as lifting a subject in Photos: nothing is sent
+  anywhere for it and it adds nothing to the app's size); **Keep the
+  background** goes back to the photo as taken. The photo is
   held in memory only: it is never written to the phone or its photo library,
   and it is dropped the moment the Mac has it. It lands in `~/GestaltungArrivals`
   on the Mac that serves the site, with a note file and a line in `list.csv`
