@@ -373,7 +373,14 @@ export function EnclosureProduct({
       )}
       {previews.phase === "sign_in" && <AccessNote reason="sign_in" step="cad" projectName={ctx.projectName} />}
       {problem && <Problem>{problem}</Problem>}
-      {blocked && <AccessNote reason={blocked} step="cad" projectName={ctx.projectName} />}
+      {blocked && (
+        <AccessNote
+          reason={blocked}
+          step="cad"
+          projectName={ctx.projectName}
+          reportHref={ctx.api.mode === "mock" ? "/e2e-fixtures/idea-summary?view=offer" : `/projects/${ctx.projectId}/report`}
+        />
+      )}
       {ctx.isAdmin && <ProductEngineer ctx={ctx} doc={doc} />}
     </StepFrame>
   );

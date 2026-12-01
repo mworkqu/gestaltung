@@ -553,7 +553,14 @@ export function EnclosureTemplateFlow({ ctx, doc, beforeServer, onEnclosure, onN
       )}
 
       {problem && <Problem>{problem}</Problem>}
-      {blocked && <AccessNote reason={blocked} step="cad" projectName={ctx.projectName} />}
+      {blocked && (
+        <AccessNote
+          reason={blocked}
+          step="cad"
+          projectName={ctx.projectName}
+          reportHref={ctx.api.mode === "mock" ? "/e2e-fixtures/idea-summary?view=offer" : `/projects/${ctx.projectId}/report`}
+        />
+      )}
     </StepFrame>
   );
 }

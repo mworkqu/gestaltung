@@ -3,9 +3,10 @@
 // Why an AI step is blocked, with the way out.
 //   sign_in     sign in and come back to this step.
 //   no_credits  2026-12-01: nothing is sold per drawing any more. The wiring
-//               comes with the project's paid report (`reportHref`), so the way
-//               out is that page. The case design is opened by our team for
-//               now, so the way out is a WhatsApp message with the project name.
+//               and the case design come with the project's paid report
+//               (`reportHref`), so the way out is that page. The case design
+//               also offers WhatsApp: until migration 0118 has run, a customer
+//               who already paid is opened by hand.
 // (The reason code is still "no_credits": it is what the database answers.)
 
 import { MessageCircle } from "lucide-react";
@@ -51,21 +52,21 @@ export function AccessNote({
   if (reason === "no_credits") {
     const name = projectName?.trim();
     const text = name ? t("buyWhatsappText", { name }) : t("buyWhatsappTextNoName");
-    const toReport = step === "wiring" && reportHref;
     return (
       <Warn blocking={false}>
         <span className="block font-semibold">{t(step === "wiring" ? "blockedNoWiring" : "blockedNoCad")}</span>
         <span className="mt-1 flex flex-wrap items-center gap-x-4">
-          {toReport ? (
-            <Link href={toReport} className={linkCls} data-testid="access-note-report">
+          {reportHref ? (
+            <Link href={reportHref} className={linkCls} data-testid="access-note-report">
               {t("seeReportLink")}
             </Link>
-          ) : (
+          ) : null}
+          {step === "cad" || !reportHref ? (
             <a href={`${phone.whatsappUrl}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className={linkCls}>
               <MessageCircle className="h-3.5 w-3.5" aria-hidden />
               {t("buyCreditsCta")}
             </a>
-          )}
+          ) : null}
         </span>
       </Warn>
     );
