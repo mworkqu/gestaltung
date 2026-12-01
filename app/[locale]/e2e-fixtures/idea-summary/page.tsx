@@ -58,7 +58,7 @@ function card(locale: string, big: boolean) {
 }
 
 /** Canned store lines: the same numbers as the map's example (8 parts, 20 connections, a 120 g case). */
-function report(state: string | undefined): ProjectReport {
+function report(state: string | undefined, circuitOnly: boolean): ProjectReport {
   const line = (id: string, en: string, ar: string, price: number | null, quantity = 1): BreakdownComponent => ({
     id,
     name: en,
@@ -96,8 +96,9 @@ function report(state: string | undefined): ProjectReport {
     caseMeasured: false,
     assembly: full ? { kind: "assembly", lines: [], total_qar: 180, days: 3, components: 8, connections: 20 } : null,
     engineerHourQar: DEFAULT_EVALUATION_SETTINGS.engineer_hour_qar,
+    includeCase: !circuitOnly,
   });
-  return { parts, ladder, nets: full ? 12 : 0, hasCode: full };
+  return { parts, ladder, circuitOnly, nets: full ? 12 : 0, hasCode: full };
 }
 
 export default async function IdeaSummaryFixturePage({
@@ -105,7 +106,7 @@ export default async function IdeaSummaryFixturePage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ view?: string; sell?: string; big?: string; state?: string; guest?: string; waiting?: string }>;
+  searchParams: Promise<{ view?: string; sell?: string; big?: string; state?: string; guest?: string; waiting?: string; circuit?: string }>;
 }) {
   if (!e2eFixturesEnabled()) notFound();
   const { locale } = await params;
@@ -113,7 +114,7 @@ export default async function IdeaSummaryFixturePage({
   setRequestLocale(locale);
 
   const self = "/e2e-fixtures/idea-summary";
-  const summary = ideaSummary(card(locale, q.big === "1"), { forSale: q.sell === "1", path: "product" }, DEFAULT_EVALUATION_SETTINGS)!;
+  const summary = ideaSummary(card(locale, q.big === "1"), { forSale: q.sell === "1", path: q.circuit === "1" ? "circuit" : "product" }, DEFAULT_EVALUATION_SETTINGS)!;
 
   if (q.view === "gate") {
     return (
@@ -128,7 +129,7 @@ export default async function IdeaSummaryFixturePage({
         locale={locale}
         name={summary.name}
         size={summary.size}
-        report={report(q.state)}
+        report={report(q.state, q.circuit === "1")}
         paidQar={summary.reportQar}
         creditDays={DEFAULT_EVALUATION_SETTINGS.order_credit_days}
         backHref={self}
@@ -148,6 +149,8 @@ export default async function IdeaSummaryFixturePage({
         creditDays={DEFAULT_EVALUATION_SETTINGS.order_credit_days}
         backHref={self}
         phone={DEFAULT_CONTACT_PHONE}
+        circuitOnly={q.circuit === "1"}
+        engineerHourQar={DEFAULT_EVALUATION_SETTINGS.engineer_hour_qar}
         pay={
           q.view === "pay"
             ? (fallback) => (

@@ -111,12 +111,14 @@ export async function learnedCorrections(): Promise<Corrections> {
 export type ProjectReport = {
   parts: BreakdownComponent[];
   ladder: Ladder;
+  /** A circuit-only report: no case step and no case in the open points. */
+  circuitOnly: boolean;
   /** Nets in the saved wiring (0 = not worked out yet). */
   nets: number;
   hasCode: boolean;
 };
 
-export async function loadReport(db: DbClient, projectId: string): Promise<ProjectReport | null> {
+export async function loadReport(db: DbClient, projectId: string, opts: { circuitOnly?: boolean } = {}): Promise<ProjectReport | null> {
   const loaded = await loadDoc(db, projectId);
   if (!loaded.ok) return null;
   const doc = loaded.available ? loaded.doc : null;
@@ -136,11 +138,13 @@ export async function loadReport(db: DbClient, projectId: string): Promise<Proje
     assembly: doc && serviceReady("assembly", doc) ? quoteService("assembly", doc, servicePrices) : null,
     engineerHourQar: settings.engineer_hour_qar,
     caseCorrection: learned.print_case,
+    includeCase: !opts.circuitOnly,
   });
   await rememberCaseEstimate(projectId, ladder);
   return {
     parts: breakdown.components,
     ladder,
+    circuitOnly: !!opts.circuitOnly,
     nets: doc?.netlist.nets.length ?? 0,
     hasCode: !!doc?.firmware,
   };
@@ -183,13 +187,14 @@ export async function notifyReportPaid(db: DbClient, user: User, origin: string,
     const projectId = pay?.product?.startsWith("report:") ? pay.product.slice("report:".length) : null;
     if (!projectId || pay?.status !== "approved") return;
 
-    const [loaded, report, settings, { data: me }] = await Promise.all([
-      loadSummary(db, user, projectId),
-      loadReport(db, projectId),
+    const loaded = await loadSummary(db, user, projectId);
+    if (!loaded.ok) return;
+    const [report, settings, { data: me }] = await Promise.all([
+      loadReport(db, projectId, { circuitOnly: loaded.intake?.path === "circuit" }),
       evaluationSettings(db),
       db.from("profiles").select("phone, full_name").eq("id", user.id).maybeSingle(),
     ]);
-    if (!loaded.ok || !loaded.summary || !report) return;
+    if (!loaded.summary || !report) return;
     const profile = me as { phone?: string | null; full_name?: string | null } | null;
     const parsed = parseLead({
       source: "report_paid",

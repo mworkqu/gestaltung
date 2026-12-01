@@ -63,6 +63,15 @@ describe("the cost ladder", () => {
     expect(measured.rungs[1]!.addQar).toBe(184);
   });
 
+  it("a circuit-only report has no case step: wiring sits on the parts alone", () => {
+    const b = breakdown({ printedGrams: 120, gramsQar: 84, printQar: 184 });
+    const l = costLadder({ breakdown: b, caseMeasured: false, assembly, engineerHourQar: 250, includeCase: false });
+    expect(l.rungs.map((r) => r.id)).toEqual(["parts", "wired"]);
+    expect(l.rungs[1]).toEqual({ id: "wired", state: "firm", addQar: 180, totalQar: 261 });
+    expect(l.caseRuleQar).toBeNull();
+    expect(ladderTop(l)).toBe(261);
+  });
+
   it("has nothing to say before there are parts", () => {
     const l = costLadder({ breakdown: breakdown({ components: [], partsQar: 0 }), caseMeasured: false, assembly: null, engineerHourQar: 250 });
     expect(l.rungs.every((r) => r.addQar === null && r.totalQar === null)).toBe(true);

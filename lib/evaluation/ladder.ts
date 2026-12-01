@@ -34,6 +34,7 @@ export type Rung = {
 };
 
 export type Ladder = {
+  /** Two steps for a circuit-only report (parts, wired), three otherwise. */
   rungs: Rung[];
   /** Different parts on the list / how many of them the store lists a price for. */
   partKinds: number;
@@ -62,6 +63,8 @@ export function costLadder(input: {
   engineerHourQar: number;
   /** The learned correction for printed-case estimates. */
   caseCorrection?: Correction;
+  /** false for a circuit-only report: no case step, and the wiring total sits on the parts alone. */
+  includeCase?: boolean;
 }): Ladder {
   const b = input.breakdown;
   const toSource = b.components.filter((c) => c.price_qar === null).map((c) => ({ name: c.name, name_ar: c.name_ar, quantity: c.quantity }));
@@ -83,22 +86,24 @@ export function costLadder(input: {
     totalQar: caseQar !== null && parts.totalQar !== null ? round2(parts.totalQar + caseQar) : null,
   };
 
+  const withCase = input.includeCase !== false;
+  const below = withCase ? caseRung.totalQar : parts.totalQar;
   const a = input.assembly;
   const wired: Rung = {
     id: "wired",
     state: a ? "firm" : "pending",
     addQar: a ? a.total_qar : null,
-    totalQar: a && caseRung.totalQar !== null ? round2(caseRung.totalQar + a.total_qar) : null,
+    totalQar: a && below !== null ? round2(below + a.total_qar) : null,
   };
 
   return {
-    rungs: [parts, caseRung, wired],
+    rungs: withCase ? [parts, caseRung, wired] : [parts, wired],
     partKinds,
     pricedKinds: partKinds - toSource.length,
     toSource,
-    caseGrams: b.printedGrams,
-    caseMeasured: hasCase && input.caseMeasured,
-    caseRuleQar,
+    caseGrams: withCase ? b.printedGrams : 0,
+    caseMeasured: withCase && hasCase && input.caseMeasured,
+    caseRuleQar: withCase ? caseRuleQar : null,
     assembly: a ? { components: a.components, connections: a.connections, days: a.days } : null,
     engineerHourQar: input.engineerHourQar,
   };

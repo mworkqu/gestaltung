@@ -15,7 +15,10 @@
 // `onDone` exists for the e2e fixture, which has no database: when it is set,
 // the door reports what it WOULD do instead of writing.
 
-import { useEffect, useRef, useState } from "react";
+import { PrintEstimateNote, usePrintEstimate } from "@/components/intake/print-estimate-note";
+import type { PrintEstimate } from "@/lib/intake/print-estimate";
+import type { QuoteRule } from "@/lib/studio/request-summary";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ArrowLeft, CheckCircle2, FileText, Loader2, Paperclip, X } from "lucide-react";
 
@@ -157,16 +160,22 @@ export type DoorOutcome =
   | { path: "make"; files: number }
   | { path: "circuit" | "product"; forSale: boolean; files: number };
 
-export function IntakeDoor({
-  destination,
-  turnstileEnabled = false,
-  onDone,
-}: {
+/** The lead text for "make my file", with the print estimate the customer saw (when an STL gave one). */
+function makeMessage(text: string, quote: PrintEstimate | null): string {
+  const shown = quote ? `\nPrint estimate shown to the customer: QAR ${quote.qar} (${quote.grams} g, solid PLA). Confirm the real price.` : "";
+  return `Make my file.\n${text.trim() || "(no description)"}${shown}`;
+}
+
+// `printRule` is the owner's 3D-print rule: with it, an attached STL gets its estimate at once.
+type DoorProps = {
+  printRule?: QuoteRule;
   destination: string;
   turnstileEnabled?: boolean;
   /** Fixture only: report the outcome instead of writing anything. */
   onDone?: (outcome: DoorOutcome) => void;
-}) {
+};
+
+export function IntakeDoor({ printRule, destination, turnstileEnabled = false, onDone }: DoorProps) {
   const t = useTranslations("Intake");
   const tPhone = useTranslations("Phone");
   const tCheck = useTranslations("Turnstile");
@@ -176,6 +185,7 @@ export function IntakeDoor({
   const [screen, setScreen] = useState<Screen>("describe");
   const [text, setText] = useState("");
   const { files, fileError, addFiles, removeFile, uploadAll } = useIntakeFiles();
+  const printQuote = usePrintEstimate(useMemo(() => files.map((f) => f.file), [files]), printRule);
   const [suggestion, setSuggestion] = useState<IntakeSuggestion | null>(null);
   const [path, setPath] = useState<IntakePath>("product");
   const [chosen, setChosen] = useState(false);
@@ -272,7 +282,7 @@ export function IntakeDoor({
           source: "project_request",
           name,
           phone,
-          message: `Make my file.\n${text.trim() || "(no description)"}`,
+          message: makeMessage(text, printQuote),
           files: up.sent,
           locale,
           ...(captcha ? { turnstileToken: captcha } : {}),
@@ -311,6 +321,7 @@ export function IntakeDoor({
   if (screen === "make") {
     return (
       <MakeScreen onSubmit={sendMake} busy={busy} back={back("confirm")}>
+        <PrintEstimateNote estimate={printQuote} />
         {check}
         {problems}
       </MakeScreen>

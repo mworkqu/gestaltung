@@ -3412,7 +3412,8 @@
     "faq6A": "It comes off your order when you order the parts from us, or have the project made by us, within {days} days of paying for the report.",
     "fromQar": "From QAR {n}",
     "pricesFromTag": "Prices from",
-    "seeAll": "See all prices"
+    "seeAll": "See all prices",
+    "circuitLine": "Already have the parts and only need them connected correctly? The circuit report is {price}."
   },
   "Turnstile": {
     "loading": "Loading the verification check…",
@@ -5759,7 +5760,9 @@
     "sending": "Sending…",
     "makeDone": "We have your request.",
     "makeDoneBody": "Our engineer sends your quote on WhatsApp within one working day.",
-    "makeDoneFailed": "{count, plural, one {One file did not upload. Please send it on WhatsApp.} other {# files did not upload. Please send them on WhatsApp.}}"
+    "makeDoneFailed": "{count, plural, one {One file did not upload. Please send it on WhatsApp.} other {# files did not upload. Please send them on WhatsApp.}}",
+    "printEstimate": "3D print estimate: up to {price}",
+    "printEstimateNote": "From your STL file: about {grams} g if printed solid in PLA, with the file in millimetres. Most prints use less. Our engineer confirms the price before anything is made."
   },
   "IdeaSummary": {
     "metaTitle": "Your idea summary",
@@ -5881,6 +5884,11 @@
     "nextStudioNote": "See the 3D view, the wiring and the code, and add the parts to your cart.",
     "nextEngineer": "Ask the engineer",
     "nextEngineerText": "Hello, I have the full report for my project \"{name}\" and would like to go further.",
-    "creditNote": "You paid {price} for this report. Order the parts or have it made by us within {days} days and that amount comes off your order."
+    "creditNote": "You paid {price} for this report. Order the parts or have it made by us within {days} days and that amount comes off your order.",
+    "offerKickerCircuit": "Circuit report",
+    "fullKickerCircuit": "Circuit report",
+    "offerIncludes_costCircuit": "The cost, step by step: parts only, wired and tested, with an engineer",
+    "launchTitle": "A product you will sell",
+    "launchBody": "Selling it means its own circuit board and a way of making it in numbers. That is engineer work at {price} per hour, after the report. The engineer tells you the hours before any work starts."
   }
 }

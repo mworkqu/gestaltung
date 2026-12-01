@@ -46,6 +46,31 @@ for (const locale of LOCALES) {
       await expect(page.getByTestId("intake-outcome")).toContainText('"path":"make","files":1');
     });
 
+    test("an STL file gets its 3D print estimate at once; a file we cannot measure gets none", async ({ page }) => {
+      // A closed 100 x 100 x 10 mm box, binary STL: 124 g of PLA -> 100 + 0.7 x 124 = 186.8 -> QAR 190.
+      const p = (i: number) => [i & 1 ? 100 : 0, i & 2 ? 100 : 0, i & 4 ? 10 : 0];
+      const quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+      const tris = quads.flatMap(([a, b, c, d]) => [[p(a!), p(b!), p(c!)], [p(a!), p(c!), p(d!)]]);
+      const stl = Buffer.alloc(84 + tris.length * 50);
+      stl.writeUInt32LE(tris.length, 80);
+      tris.forEach((t, i) => t.flat().forEach((n, k) => stl.writeFloatLE(n, 84 + i * 50 + 12 + k * 4)));
+
+      const next = await open(page, "one piece please");
+      await page.locator('input[type="file"]').setInputFiles({ name: "plate.stl", mimeType: "model/stl", buffer: stl });
+      await next.click();
+      await yes(page).click();
+      await expect(page.getByTestId("intake-print-estimate")).toContainText("190");
+      await expect(page.getByTestId("intake-print-estimate")).toContainText("124");
+      await expectNoHorizontalOverflow(page);
+
+      const again = await open(page, "one piece please");
+      await page.locator('input[type="file"]').setInputFiles({ name: "broken.stl", mimeType: "model/stl", buffer: Buffer.from("solid a\nendsolid a\n") });
+      await again.click();
+      await yes(page).click();
+      await expect(page.getByTestId("intake-make")).toBeVisible();
+      await expect(page.getByTestId("intake-print-estimate")).toHaveCount(0);
+    });
+
     test("an idea is a full product; the visitor can correct us; selling it is asked once", async ({ page }) => {
       await (await open(page, "a small device that waters my plants")).click();
       const confirm = page.getByTestId("intake-confirm");
@@ -166,6 +191,24 @@ for (const locale of LOCALES) {
       await expect(page.getByTestId("rung-engineer")).toContainText("250");
       expect(await page.locator("main").innerText()).not.toMatch(BANNED);
       await expectNoHorizontalOverflow(page);
+    });
+
+    test("a circuit-only request gets the smaller report with no case step", async ({ page }) => {
+      await page.goto(`/${locale}/e2e-fixtures/idea-summary?view=offer&circuit=1&big=1`);
+      // A larger build would be 25; a circuit-only report is 10.
+      await expect(page.getByTestId("report-price")).toHaveText(locale === "ar" ? "10 ر.ق" : "QAR 10");
+      await expect(page.getByTestId("report-offer-page")).not.toContainText(msg(locale, "IdeaSummary", "offerIncludes_case"));
+      await page.goto(`/${locale}/e2e-fixtures/idea-summary?view=report&state=full&circuit=1`);
+      await expect(page.getByTestId("rung-case")).toHaveCount(0);
+      // 154.5 parts + 180 wiring.
+      await expect(page.getByTestId("rung-wired-total")).toContainText("334.5");
+    });
+
+    test("a product to be sold is told what the engineer costs", async ({ page }) => {
+      await page.goto(`/${locale}/e2e-fixtures/idea-summary?view=offer&sell=1`);
+      await expect(page.getByTestId("launch-note")).toContainText("250");
+      await page.goto(`/${locale}/e2e-fixtures/idea-summary?view=offer`);
+      await expect(page.getByTestId("launch-note")).toHaveCount(0);
     });
 
     test("a step with no data shows no number", async ({ page }) => {

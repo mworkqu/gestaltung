@@ -164,6 +164,9 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
             </li>
           ))}
         </ul>
+        <p className="max-w-2xl px-1 text-sm leading-relaxed text-body" data-testid="pricing-circuit">
+          {t("circuitLine", { price: qar(rules.evaluation.circuit_report_qar) })}
+        </p>
         <p className="max-w-2xl px-1 text-sm leading-relaxed text-body">{t("sizesBack", { days })}</p>
       </section>
 

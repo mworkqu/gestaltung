@@ -43,7 +43,7 @@ export async function FullReport({
   if (parts.length === 0) open.push(t("open_parts"));
   if (ladder.toSource.length > 0) open.push(t("open_source", { count: ladder.toSource.length }));
   if (parts.length > 0 && report.nets === 0) open.push(t("open_wiring"));
-  if (parts.length > 0 && ladder.caseGrams === 0) open.push(t("open_case"));
+  if (parts.length > 0 && !report.circuitOnly && ladder.caseGrams === 0) open.push(t("open_case"));
   if (parts.length > 0 && !report.hasCode) open.push(t("open_code"));
 
   const basis = (r: Rung): string | null => {
@@ -62,7 +62,7 @@ export async function FullReport({
       </Link>
 
       <header className="neu hero-pad space-y-3">
-        <p className="kicker text-mutedtext">{t("fullKicker", { size: t(`size_${size}`) })}</p>
+        <p className="kicker text-mutedtext">{report.circuitOnly ? t("fullKickerCircuit") : t("fullKicker", { size: t(`size_${size}`) })}</p>
         <h1 className="title-page">{t("fullTitle", { name })}</h1>
         <p className="text-base leading-relaxed text-body sm:text-lg">{t("fullIntro")}</p>
       </header>
@@ -145,6 +145,13 @@ export async function FullReport({
         </ol>
         <p className="text-xs text-mutedtext">{t("deliveryNote")}</p>
       </section>
+
+      {size === "launch" ? (
+        <section className="neu card-pad space-y-2" data-testid="launch-note">
+          <h2 className="kicker text-cobalt">{t("launchTitle")}</h2>
+          <p className="text-sm leading-relaxed text-body">{t("launchBody", { price: formatQar(ladder.engineerHourQar, locale, { decimals: 0 }) })}</p>
+        </section>
+      ) : null}
 
       <section className="neu card-pad space-y-3" data-testid="report-open">
         <h2 className="kicker text-cobalt">{t("openTitle")}</h2>

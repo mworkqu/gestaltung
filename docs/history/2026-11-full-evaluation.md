@@ -80,3 +80,18 @@ Same branch. No migration in this round.
 - `claude-client.ts`: the paid slot (Anthropic SDK, structured outputs, default `claude-opus-5-5`). Reached only when `claude` is in `AI_PROVIDERS` **and** `ANTHROPIC_API_KEY` is set.
 - `validatedCall` records which provider answered. Gemini's daily guard now only removes Gemini from the list.
 - Not routed yet: the brief analysis (`/api/analyse`) and voice transcription keep their own providers.
+
+# Round 5: circuit-only report, Launch note, instant print estimate (2026-12-01)
+
+- **Circuit-only report**: the ladder has two steps (parts, wiring and testing) and no case; the offer page drops the look and the case; price `circuit_report_qar` (already used by the summary). `/pricing` names it.
+- **Launch**: a project to be sold shows what the engineer costs after the report (the hourly rate from the settings) on the offer and in the report. No new flow: the engineer is reached as before.
+- **"Make my file"**: an attached STL gets a 3D-print estimate at once (`lib/intake/stl-volume.ts`, `print-estimate.ts`): the owner's print rule on the weight of the model printed solid in PLA, shown as "up to", confirmed by the engineer. The lead to the owner carries the figure shown. CNC, laser, STEP and DXF files get no number.
+
+## Still open after round 5
+
+- Schools, class packs, Institutions and Partners pages (credit packs): the owner decides what replaces them.
+- Card payment.
+- CNC and laser estimate rules (none stored), and estimates for parts the store does not sell.
+- The owner's cost and margin per ladder line in the owner report.
+- Simpler admin pages for credits, tokens and plans (kept as they are).
+- The brief analysis and voice transcription are not behind the provider switch.

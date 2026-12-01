@@ -45,9 +45,10 @@ export default async function ReportPage({ params }: { params: Promise<{ locale:
 
   const [settings, phone, state] = await Promise.all([evaluationSettings(supabase), getContactPhone(), reportState(supabase, id)]);
   const summary = loaded.summary;
+  const circuitOnly = loaded.intake?.path === "circuit";
 
   if (state.paid || loaded.isAdmin) {
-    const report = await loadReport(supabase, id);
+    const report = await loadReport(supabase, id, { circuitOnly });
     if (!report) notFound();
     return (
       <FullReport
@@ -74,6 +75,8 @@ export default async function ReportPage({ params }: { params: Promise<{ locale:
       creditDays={settings.order_credit_days}
       backHref={`/projects/${id}/summary`}
       phone={phone}
+      circuitOnly={circuitOnly}
+      engineerHourQar={settings.engineer_hour_qar}
       pay={(fallback) => (
         <MessagesScope scope="ideaSummary">
           <ReportPay
