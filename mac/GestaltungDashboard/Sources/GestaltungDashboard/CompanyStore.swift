@@ -51,6 +51,10 @@ final class CompanyStore {
     var intakeError: String?
     var intakeBusy = false
 
+    /// What the employees photographed on the staff phones, read from the
+    /// folder on this Mac. Not products: see Arrivals.swift.
+    var arrivals: [Arrival] = []
+
     init(config: Config?) {
         if let config {
             self.supabase = Supabase(config: config)
@@ -420,6 +424,38 @@ final class CompanyStore {
         } catch {
             intakeError = error.localizedDescription
         }
+    }
+
+    // MARK: - Arrivals from the staff phones
+
+    func refreshArrivals() {
+        arrivals = ArrivalsFolder.load()
+    }
+
+    /// Approve one arrival: its photo goes into the photo inbox, where it is
+    /// described and where Add is pressed. Nothing reaches the store here.
+    /// The note file remembers which inbox photo it became.
+    func approveArrival(_ arrival: Arrival) async {
+        guard let intakeAPI else { return }
+        intakeBusy = true; intakeError = nil
+        defer { intakeBusy = false }
+        do {
+            let data = try Data(contentsOf: arrival.photo)
+            let path = try await intakeAPI.upload(data, contentType: "image/jpeg")
+            try ArrivalsFolder.mark(arrival.id, "inbox", path)
+            await journal.record(what: "Approved a staff photo into the inbox", table: "part-intake (storage)",
+                                 detail: "\(arrival.id) → \(path)", outcome: "ok")
+        } catch {
+            intakeError = error.localizedDescription
+        }
+        refreshArrivals()
+        await refreshIntake()
+    }
+
+    /// Set one aside without sending it anywhere. The photo stays in the folder.
+    func skipArrival(_ arrival: Arrival) {
+        do { try ArrivalsFolder.mark(arrival.id, "skipped", true) } catch { intakeError = error.localizedDescription }
+        refreshArrivals()
     }
 
     /// Put pictures in the inbox. This adds NOTHING to the store: they sit in

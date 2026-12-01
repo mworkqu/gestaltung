@@ -120,6 +120,25 @@ at each one, search the catalogue for it, write a draft per photo, push them,
 and tell you what it could not work out. Anything ambiguous becomes a
 `questions` line on the card rather than a guess.
 
+## Photos from the staff phones
+
+Employees use the small staff app (`mobile/GestaltungStaff`). Their photos do
+**not** go to the bucket: each one is written to `~/GestaltungArrivals` on the
+Mac that serves the site — `<date>-<time>-<tag>.jpg`, a `.json` note beside it
+(condition, count, name, comment, who, when) and a line in `list.csv`. The
+owner moves that folder to a USB drive when it grows; the next photo starts a
+new one.
+
+In the Mac dashboard, Company → Intake shows them under **From the staff
+phones**. **Approve** uploads that one photo into `inbox/` above and writes the
+inbox path into the note file as `"inbox"`; **Skip** marks it `"skipped"`.
+From there it is the same three steps as any other photo.
+
+When Claude goes through the inbox it also reads the note files in
+`~/GestaltungArrivals`: for an inbox photo named by a note's `"inbox"`, the
+employee's count becomes the draft's `suggestedQty` and the condition and
+comment go into its `notes`, so they are in front of the owner at Add.
+
 ## What this cannot do
 
 - It cannot publish anything. New parts are created unpublished, every time.

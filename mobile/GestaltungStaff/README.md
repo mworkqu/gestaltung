@@ -1,0 +1,77 @@
+# Gestaltung Staff — the small iPhone app
+
+For Gestaltung employees. iPhone only. Built to take as little room on a phone
+as an app can: the shipping build is about **0.5 MB** installed, and it stores
+nothing on the phone except the sign-in tokens.
+
+Four tabs:
+
+- **New item** — the main job. Photograph an item that has just arrived, choose
+  its condition (New / Good / Used / Damaged), set the count, optionally say
+  what it is and add a comment, and press **Send to the Mac**. The photo is
+  held in memory only: it is never written to the phone or its photo library,
+  and it is dropped the moment the Mac has it. It lands in `~/GestaltungArrivals`
+  on the Mac that serves the site, with a note file and a line in `list.csv`
+  (`lib/mobile/arrivals.ts`). The owner approves it in the Mac dashboard
+  (Company → Intake → "From the staff phones"); nothing reaches the shop before
+  that and the Add that follows.
+
+- **Meetings** — today's customer meetings and the six days after: time, name,
+  studio or online, the topic, a tap-to-call number and the Join link.
+- **Jobs** — the open engineering jobs, oldest first, with the due time. A
+  queued job has a **Start** button (the same thing as Start on the website).
+- **Shelf** — what is counted on our own shelf. Tap a row to change the count;
+  **+** finds any product in the catalogue and puts it on the shelf.
+
+A job is finished on the website, not here: finishing needs the result file
+uploaded, and that is not a phone job.
+
+- **Bundle id:** `com.gestaltung.staff.phone`
+- **Minimum iOS:** 17.0 · iPhone only
+- **Built with:** SwiftUI, system symbols, no packages, no images but the icon
+
+## Who can sign in
+
+Any account whose `profiles.role` is `super_admin`. The app holds no secret: it
+signs in to Supabase with the public key and sends the token to the website,
+which checks the role before answering (`lib/auth/bearer.ts`) — exactly as the
+owner's app (`mobile/GestaltungPhone`) does.
+
+## What it talks to
+
+| Call | For |
+|---|---|
+| `POST /api/mobile/arrivals?condition=&qty=&name=&comment=` (JPEG body) | send one photographed item to the Mac |
+| `GET /api/mobile/arrivals` | the "Already on the Mac" list |
+| `GET /api/mobile/staff` | Meetings, Jobs and Shelf, in one request |
+| `POST /api/mobile/staff` `{ "job": id }` | Start a job |
+| `GET /api/mobile/business?q=` | catalogue search for **+** |
+| `POST /api/mobile/stock` `{ partId, qty }` | set a shelf count |
+
+`/api/mobile/arrivals` and `/api/mobile/staff` are new with this app and must
+be live before the app does anything; the other two are already used by the owner's app.
+
+## Why it is small
+
+- System controls and SF Symbols only; the one image is a flat-colour icon.
+- No third-party code, no charts, no iPad layout, no localisations. The camera
+  is the system one, which costs the app nothing.
+- Release build: `-Osize`, link-time optimisation, dead code and symbols
+  stripped (see the Release settings in the project file).
+- No disk cache (`URLCache` capacity is zero), so it does not grow with use.
+
+## Running it
+
+```bash
+xcodebuild -project GestaltungStaff.xcodeproj -scheme GestaltungStaff -sdk iphonesimulator -configuration Debug -derivedDataPath build/DerivedData build
+```
+
+A Debug build started with `-demo YES` shows made-up rows and sends nothing,
+for checking the screens without an account. That code is not in the Release
+build.
+
+## TestFlight
+
+Same steps as `mobile/GestaltungPhone/README.md`, with this app's own record in
+App Store Connect: name **Gestaltung Staff**, bundle id
+`com.gestaltung.staff.phone`. Add each employee as an internal tester.

@@ -10,6 +10,7 @@ change a single page.
 |---|---|---|
 | `mobile/GestaltungPhone/` | SwiftUI app | iPhone **and iPad** — one universal build |
 | `mac/GestaltungDashboard/` | SwiftUI app, a Swift package | this Mac |
+| `mobile/GestaltungStaff/` | SwiftUI app for employees, built to be tiny (about 0.4 MB): meetings, jobs, shelf | iPhone only |
 
 Two codebases, three devices. A change to the phone app reaches iPad as well;
 the Mac app is the only one that has to be changed separately.

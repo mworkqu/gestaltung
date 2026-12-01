@@ -24,6 +24,7 @@ struct IntakeView: View {
                 if let note = company.writeNote { Banner(text: note, kind: .good) }
                 if let err = company.writeError { Banner(text: err, kind: .bad) }
                 if let err = company.intakeError { Banner(text: err, kind: .bad) }
+                arrivals
                 ready
                 waiting
                 howItWorks
@@ -31,7 +32,10 @@ struct IntakeView: View {
             .padding(20)
         }
         .background(Viz.plane)
-        .task { if company.intake == nil { await company.refreshIntake() } }
+        .task {
+            company.refreshArrivals()
+            if company.intake == nil { await company.refreshIntake() }
+        }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.jpeg, .png, .webP, .heic], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
             Task { await send(urls) }
@@ -71,13 +75,78 @@ struct IntakeView: View {
             }
             HStack(spacing: 8) {
                 Button { picking = true } label: { Label("Add photos…", systemImage: "plus") }
-                Button { Task { await company.refreshIntake() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                Button { company.refreshArrivals(); Task { await company.refreshIntake() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                 if company.intakeBusy { ProgressView().controlSize(.small) }
                 Spacer()
             }
             Text(dropping ? "Drop the pictures here." : "Drop pictures anywhere on this screen, or take them on your phone — the inbox is the same one.")
                 .font(.caption)
                 .foregroundStyle(dropping ? Viz.good : Viz.inkMuted)
+        }
+    }
+
+    // MARK: - Arrivals from the staff phones
+
+    @ViewBuilder
+    private var arrivals: some View {
+        let open = company.arrivals.filter { $0.inbox == nil && !$0.skipped }
+        let approved = company.arrivals.filter { $0.inbox != nil }.count
+        Card("From the staff phones",
+             subtitle: "Photographed by employees as items came in. Kept in \(ArrivalsFolder.url.path) on this Mac. Nothing is in the store until you approve it and then press Add.") {
+            if open.isEmpty {
+                EmptyHint(text: approved == 0 ? "Nothing has come in from the phones yet." : "All \(approved) in the folder are approved.")
+            } else {
+                VStack(spacing: 14) {
+                    ForEach(open) { a in
+                        arrivalRow(a)
+                        if a.id != open.last?.id { Divider().overlay(Viz.hairline) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func arrivalRow(_ a: Arrival) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Group {
+                if let image = NSImage(contentsOf: a.photo) {
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    Image(systemName: "photo").foregroundStyle(Viz.inkMuted)
+                }
+            }
+            .frame(width: 92, height: 92)
+            .background(Viz.plane)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Viz.hairline, lineWidth: 1))
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Text(a.name ?? "Unnamed item").font(.headline).foregroundStyle(Viz.inkPrimary)
+                    Pill(text: a.conditionLabel, color: a.condition == "damaged" ? Viz.critical : Viz.inkSecondary)
+                }
+                HStack(spacing: 12) {
+                    KeyValue(key: "Count", value: "\(a.qty)")
+                    KeyValue(key: "From", value: a.by)
+                    KeyValue(key: "When", value: a.when)
+                }
+                if let comment = a.comment {
+                    Text(comment).font(.caption).foregroundStyle(Viz.inkSecondary)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            VStack(alignment: .trailing, spacing: 8) {
+                Button("Approve") { Task { await company.approveArrival(a) } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(company.intakeBusy)
+                    .help("Sends the photo to the inbox below to be described. Adds nothing to the store.")
+                Button("Skip") { company.skipArrival(a) }
+                    .buttonStyle(.link)
+                    .foregroundStyle(Viz.inkSecondary)
+            }
+            .frame(width: 150)
         }
     }
 
