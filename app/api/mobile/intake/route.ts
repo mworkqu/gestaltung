@@ -53,7 +53,8 @@ export async function POST(request: Request) {
   if (buf.byteLength > PHOTO_MAX_BYTES) return jsonError("payload_too_large", 413);
   if (buf.byteLength < 100) return jsonError("bad_request", 400, { field: "image" });
 
-  const res = await savePhoto(buf, photoType, new Date());
+  // Who sent it, so the inbox can be arranged by person.
+  const res = await savePhoto(buf, photoType, new Date(), auth.user.email ?? null);
   if (!res.ok) return jsonError("unavailable", 503);
   return jsonOk(res.data, { headers: NO_STORE });
 }

@@ -96,14 +96,51 @@ struct IntakeView: View {
             if open.isEmpty {
                 EmptyHint(text: approved == 0 ? "Nothing has come in from the phones yet." : "All \(approved) in the folder are approved.")
             } else {
-                VStack(spacing: 14) {
-                    ForEach(open) { a in
-                        arrivalRow(a)
-                        if a.id != open.last?.id { Divider().overlay(Viz.hairline) }
+                // By person: each employee's pile together, whoever sent
+                // something most recently first.
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(byEmployee(open), id: \.who) { group in
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "person.crop.circle").foregroundStyle(Viz.series1)
+                                Text(group.label).font(.headline).foregroundStyle(Viz.inkPrimary)
+                                Pill(text: "\(group.items.count) to go through", color: Viz.warning)
+                                Spacer()
+                                Text(group.who).font(.caption2).foregroundStyle(Viz.inkMuted).textSelection(.enabled)
+                            }
+                            ForEach(group.items) { a in
+                                arrivalRow(a)
+                                if a.id != group.items.last?.id { Divider().overlay(Viz.hairline) }
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    /// One employee's arrivals. Newest sender first, so the pile you are
+    /// working through is at the top.
+    private struct EmployeeGroup { let who: String; let label: String; let items: [Arrival] }
+
+    private func byEmployee(_ items: [Arrival]) -> [EmployeeGroup] {
+        var order: [String] = []
+        var piles: [String: [Arrival]] = [:]
+        for a in items.sorted(by: { $0.at > $1.at }) {
+            let who = a.by.isEmpty ? "unknown" : a.by
+            if piles[who] == nil { order.append(who) }
+            piles[who, default: []].append(a)
+        }
+        return order.map { EmployeeGroup(who: $0, label: personLabel($0), items: piles[$0] ?? []) }
+    }
+
+    /// The name part of an address, as a heading.
+    private func personLabel(_ email: String) -> String {
+        let head = email.split(separator: "@").first.map(String.init) ?? email
+        let words = head.replacingOccurrences(of: "[._-]+", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "[0-9]+", with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        return words.isEmpty ? head : words.capitalized
     }
 
     private func arrivalRow(_ a: Arrival) -> some View {
@@ -237,21 +274,37 @@ struct IntakeView: View {
 
     @ViewBuilder
     private var waiting: some View {
-        Card("Photos waiting", subtitle: "In a private bucket. Not products, not on the shelf, not in the shop.") {
-            let photos = view?.waiting ?? []
-            if photos.isEmpty {
+        Card("Photos waiting", subtitle: "By whoever sent them. In a private bucket: not products, not on the shelf, not in the shop.") {
+            let groups = view?.groups ?? []
+            if groups.isEmpty {
                 EmptyHint(text: "The inbox is empty.")
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
-                    ForEach(photos) { p in
-                        VStack(alignment: .leading, spacing: 4) {
-                            thumbnail(for: p.path, size: 130)
-                            Text(p.drafted ? "Described" : "Waiting for Claude")
-                                .font(.caption2)
-                                .foregroundStyle(p.drafted ? Viz.good : Viz.inkMuted)
-                            Text(p.sizeText).font(.caption2).foregroundStyle(Viz.inkMuted)
-                            Button("Delete") { Task { await company.discardPhoto(p) } }
-                                .buttonStyle(.link).font(.caption2).foregroundStyle(Viz.critical)
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(groups) { group in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                Image(systemName: group.by == nil ? "questionmark.circle" : "person.crop.circle")
+                                    .foregroundStyle(group.by == nil ? Viz.inkMuted : Viz.series1)
+                                Text(group.label).font(.headline).foregroundStyle(Viz.inkPrimary)
+                                if group.waiting > 0 { Pill(text: "\(group.waiting) for Claude", color: Viz.warning) }
+                                Spacer()
+                                if let who = group.by {
+                                    Text(who).font(.caption2).foregroundStyle(Viz.inkMuted).textSelection(.enabled)
+                                }
+                            }
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
+                                ForEach(group.photos) { p in
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        thumbnail(for: p.path, size: 130)
+                                        Text(p.drafted ? "Described" : "Waiting for Claude")
+                                            .font(.caption2)
+                                            .foregroundStyle(p.drafted ? Viz.good : Viz.inkMuted)
+                                        Text(p.sizeText).font(.caption2).foregroundStyle(Viz.inkMuted)
+                                        Button("Delete") { Task { await company.discardPhoto(p) } }
+                                            .buttonStyle(.link).font(.caption2).foregroundStyle(Viz.critical)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

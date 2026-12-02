@@ -26,6 +26,8 @@ struct IntakeAPI: Sendable {
         let at: String
         /// True once Claude has written a draft for it: waiting for you, not for Claude.
         let drafted: Bool
+        /// Who put it in the inbox. Photos from before this was recorded have none.
+        let by: String?
         var id: String { path }
 
         var sizeText: String {
@@ -63,8 +65,21 @@ struct IntakeAPI: Sendable {
         var id: String { path }
     }
 
+    /// One person's photos, for a screen arranged by who sent what.
+    struct PhotoGroup: Decodable, Sendable, Identifiable, Hashable {
+        let by: String?
+        let label: String
+        let photos: [Photo]
+        /// Still waiting for Claude to describe them.
+        let waiting: Int
+        let lastAt: String
+        var id: String { by ?? "\u{0}unattributed" }
+    }
+
     struct View_: Decodable, Sendable {
         let waiting: [Photo]
+        /// The same photos, arranged by who sent them.
+        let groups: [PhotoGroup]
         let ready: [DraftFile]
         let totals: Totals
         /// Photo path → a signed URL that works for a quarter of an hour.

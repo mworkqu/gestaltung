@@ -14,6 +14,8 @@ struct IntakePhoto: Decodable, Sendable, Identifiable, Hashable {
     let at: String
     /// True once Claude has written a draft for it.
     let drafted: Bool
+    /// Who put it in the inbox. Photos from before this was recorded have none.
+    let by: String?
     var id: String { path }
 }
 
@@ -70,8 +72,21 @@ struct IntakeTotals: Decodable, Sendable, Hashable {
     let ready: Int
 }
 
+/// One person's photos, for a screen arranged by who sent what.
+struct IntakePhotoGroup: Decodable, Sendable, Identifiable, Hashable {
+    let by: String?
+    let label: String
+    let photos: [IntakePhoto]
+    /// Still waiting for Claude to describe them.
+    let waiting: Int
+    let lastAt: String
+    var id: String { by ?? "\u{0}unattributed" }
+}
+
 struct IntakeView: Decodable, Sendable {
     let waiting: [IntakePhoto]
+    /// The same photos, arranged by who sent them.
+    let groups: [IntakePhotoGroup]
     let ready: [IntakeDraftFile]
     let totals: IntakeTotals
     /// Photo path → a signed URL good for a quarter of an hour.

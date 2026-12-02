@@ -26,10 +26,12 @@ import {
   isIntakePath,
   parseDraft,
   photoPath,
+  senderPathFor,
   DONE_PREFIX,
   DRAFT_MAX_BYTES,
   DRAFT_PREFIX,
   INBOX_PREFIX,
+  SENDER_PREFIX,
   type Draft,
   type DraftFile,
   type InboxPhoto,
@@ -60,9 +62,10 @@ export async function loadIntake(): Promise<MobileResult<IntakeView & { urls: Re
   if (!db) return { ok: false, error: "unavailable" };
   const store = db.storage.from(INTAKE_BUCKET);
 
-  const [photoList, draftList] = await Promise.all([
+  const [photoList, draftList, senders] = await Promise.all([
     store.list(INBOX_PREFIX, { limit: LIST_CAP, sortBy: { column: "created_at", order: "desc" } }),
     store.list(DRAFT_PREFIX, { limit: LIST_CAP, sortBy: { column: "created_at", order: "desc" } }),
+    sendersByPhoto(db),
   ]);
   // A missing bucket reads as "nothing yet", not as a broken screen: the first
   // photo creates it (see ensureBucket in docs/PART_INTAKE.md).
@@ -70,7 +73,13 @@ export async function loadIntake(): Promise<MobileResult<IntakeView & { urls: Re
 
   const photos: InboxPhoto[] = ((photoList.data ?? []) as Listed[])
     .filter((f) => f.name && !f.name.startsWith("."))
-    .map((f) => ({ path: `${INBOX_PREFIX}/${f.name}`, bytes: f.metadata?.size ?? 0, at: listedAt(f), drafted: false }));
+    .map((f) => ({
+      path: `${INBOX_PREFIX}/${f.name}`,
+      bytes: f.metadata?.size ?? 0,
+      at: listedAt(f),
+      drafted: false,
+      by: senders.get(f.name.replace(/\.[a-z0-9]+$/i, "")) ?? null,
+    }));
 
   const draftNames = ((draftList.data ?? []) as Listed[]).filter((f) => f.name.endsWith(".json")).map((f) => `${DRAFT_PREFIX}/${f.name}`);
   const drafts: DraftFile[] = [];
@@ -98,13 +107,45 @@ export async function savePhoto(
   bytes: Uint8Array,
   type: PhotoType,
   now: Date,
+  by: string | null,
 ): Promise<MobileResult<{ path: string }>> {
   const db = createServiceClient();
   if (!db) return { ok: false, error: "unavailable" };
   const path = photoPath(type, now, Math.random().toString(36).slice(2, 10));
   const up = await db.storage.from(INTAKE_BUCKET).upload(path, bytes, { contentType: type, upsert: false });
   if (up.error) return { ok: false, error: "unavailable" };
+
+  // Who sent it, beside the photo. The upload runs as the service role, so the
+  // bucket's own `owner` is empty and there is nowhere else to put this.
+  // A failure here loses the name, not the photo: the photo is the thing.
+  if (by) {
+    const note = JSON.stringify({ by: by.trim().toLowerCase(), at: now.toISOString() });
+    await db.storage
+      .from(INTAKE_BUCKET)
+      .upload(senderPathFor(path), new TextEncoder().encode(note), { contentType: "application/json", upsert: true });
+  }
   return { ok: true, data: { path } };
+}
+
+/** Who sent each photo, read back from the sidecars. */
+async function sendersByPhoto(db: NonNullable<ReturnType<typeof createServiceClient>>): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const listed = await db.storage.from(INTAKE_BUCKET).list(SENDER_PREFIX, { limit: LIST_CAP });
+  if (listed.error) return out;
+  const names = ((listed.data ?? []) as Listed[]).filter((f) => f.name.endsWith(".json")).map((f) => f.name);
+  await Promise.all(
+    names.map(async (name) => {
+      try {
+        const got = await db.storage.from(INTAKE_BUCKET).download(`${SENDER_PREFIX}/${name}`);
+        if (got.error || !got.data) return;
+        const parsed = JSON.parse(await got.data.text()) as { by?: unknown };
+        if (typeof parsed.by === "string" && parsed.by) out.set(name.replace(/\.json$/, ""), parsed.by);
+      } catch {
+        // A sidecar we cannot read means an unattributed photo, not a failure.
+      }
+    }),
+  );
+  return out;
 }
 
 export async function readDraft(path: string): Promise<MobileResult<Draft>> {
@@ -218,7 +259,7 @@ export async function discardDraft(draftPath: string): Promise<MobileResult<{ re
   const read = await readDraft(draftPath);
   const db = createServiceClient();
   if (!db) return { ok: false, error: "unavailable" };
-  const paths = [draftPath, ...(read.ok ? [read.data.photo] : [])];
+  const paths = [draftPath, ...(read.ok ? [read.data.photo, senderPathFor(read.data.photo)] : [])];
   const del = await db.storage.from(INTAKE_BUCKET).remove(paths);
   if (del.error) return { ok: false, error: "unavailable" };
   return { ok: true, data: { removed: paths } };
@@ -229,7 +270,7 @@ export async function discardPhoto(path: string): Promise<MobileResult<{ removed
   if (!isIntakePath(path, INBOX_PREFIX)) return { ok: false, error: "not_found" };
   const db = createServiceClient();
   if (!db) return { ok: false, error: "unavailable" };
-  const del = await db.storage.from(INTAKE_BUCKET).remove([path, draftPathFor(path)]);
+  const del = await db.storage.from(INTAKE_BUCKET).remove([path, draftPathFor(path), senderPathFor(path)]);
   if (del.error) return { ok: false, error: "unavailable" };
   return { ok: true, data: { removed: [path] } };
 }
