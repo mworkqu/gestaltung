@@ -133,6 +133,9 @@ struct IntakeView: View {
                 if let comment = a.comment {
                     Text(comment).font(.caption).foregroundStyle(Viz.inkSecondary)
                 }
+                if let map = a.map {
+                    Link(destination: map) { Label("Where it was taken", systemImage: "mappin.and.ellipse").font(.caption) }
+                }
                 if let guess = a.aiLine {
                     Text(guess).font(.caption).foregroundStyle(Viz.inkMuted)
                         .help("A suggestion from the AI on this Mac. Check it before you press Add.")

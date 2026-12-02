@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Security
 
@@ -85,6 +86,20 @@ struct Arrival: Decodable, Identifiable {
     let at: Date
     /// What the Mac's AI made of the photo, once it has looked.
     var ai: Guess?
+    /// Where the photo was taken, if the employee shared it.
+    var place: Spot?
+
+    struct Spot: Decodable {
+        let lat: Double
+        let lon: Double
+
+        var map: URL? { URL(string: "https://maps.apple.com/?ll=\(lat),\(lon)&q=\(lat),\(lon)") }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case photo, name, condition, qty, comment, by, at, ai
+        case place = "where"
+    }
 
     struct Guess: Decodable {
         struct Match: Decodable { let name: String }
@@ -218,7 +233,7 @@ actor Session {
 
     /// Hand one photo and what the employee said about it to the Mac. The
     /// JPEG exists only in memory here; nothing is written to the phone.
-    func sendArrival(jpeg: Data, name: String, condition: String, qty: Int, comment: String) async throws {
+    func sendArrival(jpeg: Data, name: String, condition: String, qty: Int, comment: String, place: CLLocation?) async throws {
         var query = URLComponents()
         query.queryItems = [
             URLQueryItem(name: "condition", value: condition),
@@ -226,6 +241,13 @@ actor Session {
             URLQueryItem(name: "name", value: name),
             URLQueryItem(name: "comment", value: comment),
         ]
+        if let place {
+            query.queryItems? += [
+                URLQueryItem(name: "lat", value: String(place.coordinate.latitude)),
+                URLQueryItem(name: "lon", value: String(place.coordinate.longitude)),
+                URLQueryItem(name: "acc", value: String(Int(max(place.horizontalAccuracy, 0).rounded()))),
+            ]
+        }
         _ = try await send("arrivals?\(query.percentEncodedQuery ?? "")", data: jpeg, type: "image/jpeg")
     }
 

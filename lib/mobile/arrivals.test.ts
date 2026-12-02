@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { arrivalBase, csvLine, CSV_HEADER, isArrivalBase, isJpeg, parseArrivalNote, parseRecord, type ArrivalRecord } from "./arrivals";
+import { arrivalBase, csvLine, CSV_HEADER, isArrivalBase, isJpeg, parseArrivalNote, parseRecord, parseWhere, type ArrivalRecord } from "./arrivals";
 import { listArrivals, readArrivalPhoto, saveArrival } from "./arrivals-server";
 
 // 23:32 in Doha on 1 December.
@@ -56,6 +56,29 @@ describe("the note beside a photo", () => {
   });
 });
 
+describe("the place a photo was taken", () => {
+  it("is read when shared, to about a metre", () => {
+    expect(note("condition=new&qty=1&lat=25.2854512&lon=51.5310398&acc=11.6")).toEqual({
+      ok: true,
+      value: { name: null, condition: "new", qty: 1, comment: null, where: { lat: 25.28545, lon: 51.53104, accuracy: 12 } },
+    });
+  });
+
+  it("is simply absent when not shared, or when it is not a real place", () => {
+    for (const q of ["", "&lat=25.2", "&lat=abc&lon=51", "&lat=95&lon=51", "&lat=25&lon=200", "&lat=0&lon=0", "&lat=&lon="]) {
+      const parsed = note(`condition=new&qty=1${q}`);
+      expect(parsed.ok && "where" in parsed.value).toBe(false);
+    }
+    expect(parseWhere(25.2, 51.5, "x")).toEqual({ lat: 25.2, lon: 51.5, accuracy: null });
+  });
+
+  it("survives the note file", () => {
+    const where = { lat: 25.28545, lon: 51.53104, accuracy: 12 };
+    expect(parseRecord(JSON.parse(JSON.stringify(record({ where }))))?.where).toEqual(where);
+    expect(parseRecord({ ...record(), where: { lat: "north", lon: 51 } })?.where).toBeUndefined();
+  });
+});
+
 describe("names and files", () => {
   it("names an arrival by the Qatar date and time", () => {
     expect(arrivalBase(NOW, "7F3a!!xx9")).toBe("2026-12-01-2332-7f3axx");
@@ -77,8 +100,9 @@ describe("names and files", () => {
 
 describe("the list", () => {
   it("writes one line per item", () => {
-    expect(CSV_HEADER).toBe("when,photo,name,condition,count,comment,employee");
-    expect(csvLine(record())).toBe("2026-12-01T20:32:00.000Z,2026-12-01-2332-7f3a.jpg,Servo motor,used,3,,staff@example.com");
+    expect(CSV_HEADER).toBe("when,photo,name,condition,count,comment,employee,where");
+    expect(csvLine(record())).toBe("2026-12-01T20:32:00.000Z,2026-12-01-2332-7f3a.jpg,Servo motor,used,3,,staff@example.com,");
+    expect(csvLine(record({ where: { lat: 25.28545, lon: 51.53104, accuracy: 12 } }))).toMatch(/,staff@example\.com,25\.28545 51\.53104$/);
   });
 
   it("quotes commas and quotes, and defuses a formula", () => {

@@ -12,7 +12,10 @@ Four tabs:
   itself cuts the item out of its background onto plain white before sending
   (Vision, the same thing as lifting a subject in Photos: nothing is sent
   anywhere for it and it adds nothing to the app's size); **Keep the
-  background** goes back to the photo as taken. The photo is
+  background** goes back to the photo as taken. With **Share where this was
+  taken** on (the employee's choice, asked by iOS the first time), the phone's
+  position at that moment goes with the photo; it is looked up once per photo
+  and never in the background. The photo is
   held in memory only: it is never written to the phone or its photo library,
   and it is dropped the moment the Mac has it. It lands in `~/GestaltungArrivals`
   on the Mac that serves the site, with a note file and a line in `list.csv`
@@ -48,7 +51,7 @@ owner's app (`mobile/GestaltungPhone`) does.
 
 | Call | For |
 |---|---|
-| `POST /api/mobile/arrivals?condition=&qty=&name=&comment=` (JPEG body) | send one photographed item to the Mac |
+| `POST /api/mobile/arrivals?condition=&qty=&name=&comment=&lat=&lon=&acc=` (JPEG body) | send one photographed item to the Mac; the last three only when the place is shared |
 | `GET /api/mobile/arrivals` | the "Already on the Mac" list |
 | `GET /api/mobile/arrivals?photo=<name>` | one of those photos, to look at |
 | `GET /api/mobile/staff` | Meetings, Jobs and Shelf, in one request |

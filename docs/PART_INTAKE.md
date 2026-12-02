@@ -125,7 +125,8 @@ and tell you what it could not work out. Anything ambiguous becomes a
 Employees use the small staff app (`mobile/GestaltungStaff`). Their photos do
 **not** go to the bucket: each one is written to `~/GestaltungArrivals` on the
 Mac that serves the site — `<date>-<time>-<tag>.jpg`, a `.json` note beside it
-(condition, count, name, comment, who, when) and a line in `list.csv`. The
+(condition, count, name, comment, who, when, and where it was taken if the
+employee shared that) and a line in `list.csv`. The
 owner moves that folder to a USB drive when it grows; the next photo starts a
 new one.
 

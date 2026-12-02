@@ -25,12 +25,37 @@ export const ARRIVAL_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
 const NAME_MAX = 120;
 const COMMENT_MAX = 500;
 
+/** Where the phone was when the photo was taken, if the employee shared it. */
+export type Where = {
+  lat: number;
+  lon: number;
+  /** How far off the phone said it could be, in metres. */
+  accuracy: number | null;
+};
+
 export type ArrivalNote = {
   name: string | null;
   condition: Condition;
   qty: number;
   comment: string | null;
+  where?: Where;
 };
+
+/**
+ * A place from text or numbers; null unless both are real coordinates. Kept to
+ * five decimals, about a metre: finer than that is noise from the phone.
+ */
+export function parseWhere(lat: unknown, lon: unknown, accuracy: unknown): Where | null {
+  const num = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN);
+  const la = num(lat);
+  const lo = num(lon);
+  if (!Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return null;
+  // 0,0 is what a phone with no fix reports, not a place anyone works.
+  if (la === 0 && lo === 0) return null;
+  const acc = num(accuracy);
+  const round = (n: number) => Math.round(n * 1e5) / 1e5;
+  return { lat: round(la), lon: round(lo), accuracy: Number.isFinite(acc) && acc >= 0 ? Math.min(Math.round(acc), 100_000) : null };
+}
 
 export type ArrivalRecord = ArrivalNote & {
   version: 1;
@@ -60,16 +85,23 @@ function line(v: string | null, max: number): string | null {
 
 export type ParsedNote = { ok: true; value: ArrivalNote } | { ok: false; error: "condition" | "qty" };
 
-/** `?condition=used&qty=3&name=…&comment=…` beside the photo. */
+/** `?condition=used&qty=3&name=…&comment=…` beside the photo, and `&lat=…&lon=…&acc=…` when the place is shared. */
 export function parseArrivalNote(params: URLSearchParams): ParsedNote {
   const condition = CONDITIONS.find((c) => c === params.get("condition"));
   if (!condition) return { ok: false, error: "condition" };
   const qty = parseQty(params.get("qty"));
   // Zero of something did not arrive.
   if (qty === null || qty < 1) return { ok: false, error: "qty" };
+  const where = parseWhere(params.get("lat"), params.get("lon"), params.get("acc"));
   return {
     ok: true,
-    value: { name: line(params.get("name"), NAME_MAX), condition, qty, comment: line(params.get("comment"), COMMENT_MAX) },
+    value: {
+      name: line(params.get("name"), NAME_MAX),
+      condition,
+      qty,
+      comment: line(params.get("comment"), COMMENT_MAX),
+      ...(where ? { where } : {}),
+    },
   };
 }
 
@@ -96,7 +128,7 @@ export function isArrivalBase(v: string): boolean {
   return SAFE_BASE.test(v);
 }
 
-export const CSV_HEADER = "when,photo,name,condition,count,comment,employee";
+export const CSV_HEADER = "when,photo,name,condition,count,comment,employee,where";
 
 function cell(v: string | number | null): string {
   let s = v === null ? "" : String(v);
@@ -108,7 +140,9 @@ function cell(v: string | number | null): string {
 
 /** One line of list.csv, without the line break. */
 export function csvLine(r: ArrivalRecord): string {
-  return [r.at, r.photo, r.name, r.condition, r.qty, r.comment, r.by].map(cell).join(",");
+  // One cell, "latitude longitude", so it pastes straight into a map search.
+  const where = r.where ? `${r.where.lat} ${r.where.lon}` : null;
+  return [r.at, r.photo, r.name, r.condition, r.qty, r.comment, r.by, where].map(cell).join(",");
 }
 
 /** A note file read back from the folder; null when it is not one of ours. */
@@ -118,6 +152,8 @@ export function parseRecord(raw: unknown): ArrivalRecord | null {
   const condition = CONDITIONS.find((c) => c === r.condition);
   const qty = parseQty(r.qty);
   const ai = parseAi(r.ai);
+  const w = r.where && typeof r.where === "object" ? (r.where as Record<string, unknown>) : null;
+  const where = w ? parseWhere(w.lat, w.lon, w.accuracy) : null;
   if (!condition || qty === null || typeof r.photo !== "string" || typeof r.at !== "string") return null;
   if (!isArrivalBase(r.photo.replace(/\.jpg$/, ""))) return null;
   return {
@@ -129,6 +165,7 @@ export function parseRecord(raw: unknown): ArrivalRecord | null {
     comment: typeof r.comment === "string" ? line(r.comment, COMMENT_MAX) : null,
     by: typeof r.by === "string" ? r.by.slice(0, 200) : "",
     at: r.at,
+    ...(where ? { where } : {}),
     ...(ai ? { ai } : {}),
     // Written by the Mac when the owner approves or skips an arrival. This
     // rebuilds the record field by field, so anything not named here is lost:

@@ -29,6 +29,14 @@ struct Arrival: Identifiable, Hashable, Sendable {
     /// is, and the store products it could be, most likely first. A suggestion.
     let aiWhat: String?
     let aiMatches: [String]
+    /// Where the photo was taken, if the employee shared it.
+    let lat: Double?
+    let lon: Double?
+
+    var map: URL? {
+        guard let lat, let lon else { return nil }
+        return URL(string: "https://maps.apple.com/?ll=\(lat),\(lon)&q=\(lat),\(lon)")
+    }
 
     var aiLine: String? {
         if let first = aiMatches.first {
@@ -96,6 +104,7 @@ enum ArrivalsFolder {
         let ai = r["ai"] as? [String: Any]
         let matchName: (Any?) -> String? = { ($0 as? [String: Any])?["name"] as? String }
         let matches = ([ai?["match"]] + ((ai?["others"] as? [Any]) ?? [])).compactMap(matchName)
+        let place = r["where"] as? [String: Any]
         return Arrival(
             id: id,
             photo: url.appendingPathComponent(photo),
@@ -108,7 +117,9 @@ enum ArrivalsFolder {
             inbox: r["inbox"] as? String,
             skipped: r["skipped"] as? Bool ?? false,
             aiWhat: ai?["what"] as? String,
-            aiMatches: matches
+            aiMatches: matches,
+            lat: (place?["lat"] as? NSNumber)?.doubleValue,
+            lon: (place?["lon"] as? NSNumber)?.doubleValue
         )
     }
 

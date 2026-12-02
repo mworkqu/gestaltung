@@ -1,4 +1,5 @@
 import CoreImage
+import CoreLocation
 import SwiftUI
 import Vision
 
@@ -79,16 +80,17 @@ final class Model {
     }
 
     /// Returns true when the Mac has the photo.
-    func send(jpeg: Data, name: String, condition: String, qty: Int, comment: String) async -> Bool {
+    func send(jpeg: Data, name: String, condition: String, qty: Int, comment: String, place: CLLocation?) async -> Bool {
         let sent = await attempt {
             if self.demo {
                 let id = UUID().uuidString
                 self.demoPhotos[id] = jpeg
                 self.arrivals.insert(Arrival(photo: id, name: name.isEmpty ? nil : name, condition: condition,
-                                             qty: qty, comment: comment.isEmpty ? nil : comment, by: "you@example.com", at: Date()), at: 0)
+                                             qty: qty, comment: comment.isEmpty ? nil : comment, by: "you@example.com", at: Date(),
+                                             place: place.map { Arrival.Spot(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude) }), at: 0)
                 return
             }
-            try await self.session.sendArrival(jpeg: jpeg, name: name, condition: condition, qty: qty, comment: comment)
+            try await self.session.sendArrival(jpeg: jpeg, name: name, condition: condition, qty: qty, comment: comment, place: place)
         }
         if demo { return sent }
         if sent { await attempt { self.arrivals = try await self.session.arrivals() } }
@@ -284,6 +286,9 @@ struct NewItem: View {
     @State private var camera = false
     @State private var sending = false
     @State private var sentNote = false
+    @State private var place = Place()
+    /// The employee's choice, remembered: send where the photo was taken.
+    @AppStorage("sharePlace") private var sharePlace = true
 
     var body: some View {
         NavigationStack {
@@ -306,6 +311,15 @@ struct NewItem: View {
                     }
                 } footer: {
                     if sentNote { Label("Sent to the Mac.", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                }
+
+                if photo != nil {
+                    Section {
+                        Toggle("Share where this was taken", isOn: $sharePlace)
+                            .onChange(of: sharePlace) { _, on in if on { place.find() } }
+                    } footer: {
+                        if sharePlace { Text(place.status) }
+                    }
                 }
 
                 if original != nil {
@@ -372,6 +386,9 @@ struct NewItem: View {
                                             Text("From \(who)").font(.caption).foregroundStyle(.secondary)
                                         }
                                         if let note = item.comment { Text(note).font(.caption) }
+                                        if item.place != nil {
+                                            Label("Place shared", systemImage: "mappin.and.ellipse").font(.caption).foregroundStyle(.secondary)
+                                        }
                                         if let guess = item.ai?.line {
                                             Text(guess).font(.caption).foregroundStyle(.tint)
                                         }
@@ -429,6 +446,7 @@ struct NewItem: View {
         let mine = shot
         original = nil
         photo = shrink(image)
+        if sharePlace { place.find() }
         Task {
             guard let cut = await liftSubject(image), let jpeg = shrink(cut) else { return }
             // Taken again, sent or thrown away meanwhile: leave it alone.
@@ -443,7 +461,8 @@ struct NewItem: View {
         sending = true
         Task {
             if await model.send(jpeg: jpeg, name: name.trimmingCharacters(in: .whitespaces), condition: condition,
-                                qty: min(max(qty, 1), 100_000), comment: comment.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                                qty: min(max(qty, 1), 100_000), comment: comment.trimmingCharacters(in: .whitespacesAndNewlines),
+                                place: sharePlace ? place.latest : nil) {
                 // The Mac has it: let go of the only copy and start clean.
                 photo = nil
                 original = nil
@@ -469,6 +488,63 @@ private func shrink(_ image: UIImage) -> Data? {
     format.opaque = true
     return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.7) { _ in
         image.draw(in: CGRect(origin: .zero, size: size))
+    }
+}
+
+/// Where the phone is, asked for once each time a photo is taken and never in
+/// the background. iOS asks the employee the first time; "no" is respected and
+/// the item is simply sent without a place.
+@MainActor @Observable
+final class Place: NSObject, CLLocationManagerDelegate {
+    private(set) var latest: CLLocation?
+    private(set) var status = "Finding where you are…"
+    private let manager = CLLocationManager()
+    /// True only between asking iOS for permission and its answer.
+    private var asked = false
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+    }
+
+    func find() {
+        latest = nil
+        switch manager.authorizationStatus {
+        case .notDetermined:
+            status = "Finding where you are…"
+            asked = true
+            manager.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse, .authorizedAlways:
+            status = "Finding where you are…"
+            manager.requestLocation()
+        default:
+            status = "Location is off for this app, so no place will be sent. You can turn it on in Settings."
+        }
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor in
+            // Only continue a request that was waiting for the answer: this is
+            // also called when the app starts, and nothing is looked up then.
+            guard self.asked, self.manager.authorizationStatus != .notDetermined else { return }
+            self.asked = false
+            self.find()
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let found = locations.last else { return }
+        Task { @MainActor in
+            self.latest = found
+            self.status = "The place will be sent with the photo (within about \(Int(max(found.horizontalAccuracy, 1).rounded())) m)."
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor in
+            if self.latest == nil { self.status = "Could not find where you are, so no place will be sent." }
+        }
     }
 }
 
@@ -553,6 +629,10 @@ struct ArrivalPhoto: View {
         ScrollView {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit()
+                if let map = item.place?.map {
+                    Link(destination: map) { Label("Where it was taken", systemImage: "mappin.and.ellipse") }
+                        .padding()
+                }
             } else if missing {
                 Text("The photo is not on the Mac any more, or could not be fetched.")
                     .foregroundStyle(.secondary)
