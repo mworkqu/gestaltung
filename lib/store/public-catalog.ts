@@ -549,6 +549,13 @@ const boughtTogether = async (sku: string, storeCategory: string | null): Promis
     const supabase = createPublicClient();
     if (!supabase) return { parts: [], source: "category" };
     let together: StoreCardPart[] = [];
+    // The same-category fallback is asked for now, alongside co_purchased,
+    // instead of after it: nearly every product needs it (few have three
+    // co-purchased products), it is cached per category, and waiting cost a
+    // first open one more round trip. It is awaited only when it is used; the
+    // empty catch stops an unused failure being reported as unhandled.
+    const fallbackPool = storeCategory ? getUpsellPool([storeCategory]) : null;
+    fallbackPool?.catch(() => {});
     const { data, error } = await supabase.rpc("co_purchased", { p_sku: sku, p_limit: UPSELL_COUNT });
     if (error && error.code !== "PGRST202") console.warn(`[store] co_purchased failed: ${error.message}`);
     const ranked = error ? [] : parseCoPurchased(data);
@@ -563,7 +570,7 @@ const boughtTogether = async (sku: string, storeCategory: string | null): Promis
         .not("lead_time_class", "is", null);
       together = inSkuOrder((rows ?? []).map(toCard), ranked);
     }
-    const fallback = together.length >= UPSELL_COUNT || !storeCategory ? [] : await getUpsellPool([storeCategory]);
+    const fallback = together.length >= UPSELL_COUNT || !fallbackPool ? [] : await fallbackPool;
     return mergeBoughtTogether({ together, fallback, currentSku: sku, category: storeCategory });
 };
 

@@ -2,6 +2,7 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
     "scripts/**/*.mjs",
+    "ops/mac/*.mjs",
     "lib/prototyping/providers/*.ts",
     "e2e/**/*.ts",
     "services/worker/src/main.ts",

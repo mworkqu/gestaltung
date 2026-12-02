@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -54,6 +55,11 @@ import { asLocale } from "@/lib/locale";
 // bits (cart, add to project) are client components.
 export const revalidate = 86400; // = STOREFRONT_REVALIDATE (lib/cache/storefront.ts); the daily sync purges by tag
 
+// generateMetadata and the page both need the product. Without this they each
+// sent the same read on a first build (measured 2026-12-02: two identical
+// requests, ~190 ms each); cache() makes it one per request.
+const loadPart = cache((sku: string) => getPublishedPart(sku));
+
 // No product is built at deploy time; each one is cached on first request.
 export function generateStaticParams() {
   return [];
@@ -69,7 +75,7 @@ export async function generateMetadata({
   params: Promise<{ locale: string; sku: string }>;
 }): Promise<Metadata> {
   const { locale, sku } = await params;
-  const data = await getPublishedPart(sku);
+  const data = await loadPart(sku);
   if (!data) return {};
   const part = data as Part & { specs?: unknown; specs_ar?: unknown };
   const t = await getTranslations({ locale, namespace: "Meta" });
@@ -105,7 +111,7 @@ export default async function PartDetailPage({
   const mono = (extra = "") =>
     cn(isRtl ? "font-sans" : "font-mono uppercase tracking-[0.18em]", extra);
 
-  const part = await getPublishedPart(sku);
+  const part = await loadPart(sku);
   if (!part) {
     // Audit #7: an old SKU merged into another product (0030) → that product.
     // Before 0030 the RPC does not exist; fall through to 404 as before.
@@ -120,7 +126,30 @@ export default async function PartDetailPage({
   // A product with no supplier offer is still sold at its listed price; its
   // date is confirmed after the order (0032).
   const tDelivery = await getTranslations("Delivery");
-  const quote: DeliveryQuote | null = await getProductDeliveryQuote(part.id, part.min_order_qty, part.sku);
+  // Storefront category (0048 store_category, else the source category).
+  const storeCategory = storeCategoryOf(part) ?? part.category;
+  // These five reads need only the product row and not each other, so they go
+  // out together. One after another they were ~190 ms each from this server
+  // (measured 2026-12-02), which made a first open about 1.4 s; together the
+  // wait is the slowest of them. Each is a cached, cookie-free read as before:
+  //  - quote: the same delivery estimate checkout will record (0029)
+  //  - source: supplier name + lead class only, never a cost (P2-07)
+  //  - turnstile: Add to cart / Add to project may mint a guest session (P2-08)
+  //  - upsell: co-purchased products (0057), else same-category ones (P3-06)
+  //  - reviews: approved reviews from orders that contained this SKU (0058)
+  const [quote, source, turnstileEnabled, upsell, reviews]: [
+    DeliveryQuote | null,
+    Awaited<ReturnType<typeof getPartSource>>,
+    boolean,
+    Awaited<ReturnType<typeof getFrequentlyBoughtTogether>>,
+    Awaited<ReturnType<typeof getApprovedReviewsForSku>>,
+  ] = await Promise.all([
+    getProductDeliveryQuote(part.id, part.min_order_qty, part.sku),
+    getPartSource(part.id, part.sku),
+    turnstileEnabledForPages(),
+    getFrequentlyBoughtTogether(part.sku, storeCategory ?? null),
+    getApprovedReviewsForSku(part.sku),
+  ]);
   const onRequest = !part.lead_time_class;
   // Standard-tier date: the quote's, else the same sum computed in TS (the
   // card's formula) if the quote couldn't load.
@@ -131,7 +160,6 @@ export default async function PartDetailPage({
   // so; the TS fallback has the setting) — then the note is shown once.
   const workingDays = Boolean(quote?.working_days) || (!quote && Boolean(await getHolidays()));
   // Source line (P2-07): supplier name + lead class only — never a cost.
-  const source = await getPartSource(part.id, part.sku);
   const srcLine = sourceLine(source, part.lead_time_class);
   const sourceText =
     !srcLine || srcLine.kind === "on_request" // the LeadTimeBadge above already says "Available on request"
@@ -183,18 +211,7 @@ export default async function PartDetailPage({
   );
   const datasheet = (part as { datasheet_url?: string | null }).datasheet_url ?? null;
   const imageUrl = partImageUrl(part);
-  // Storefront category (0048 store_category, else the source category).
-  const storeCategory = storeCategoryOf(part) ?? part.category;
-  // Add to cart / Add to project may mint a guest session (P2-08). Cached
-  // public read, tag "store-settings": the page stays ISR.
-  const turnstileEnabled = await turnstileEnabledForPages();
-  // P3-06: co-purchased products (0057), else same-category ones — the
-  // heading says which. Cached anon read (tag "parts"): the page stays ISR.
-  const upsell = await getFrequentlyBoughtTogether(part.sku, storeCategory ?? null);
   const tUpsell = await getTranslations("Upsell");
-  // P4-03: approved reviews from orders that contained this SKU (0058). Cached anon
-  // read (tag "parts"); empty until the owner approves one, so the page stays ISR.
-  const reviews = await getApprovedReviewsForSku(part.sku);
   const tReviews = await getTranslations("Reviews");
 
   const spec = (label: string, value: string | null) =>
