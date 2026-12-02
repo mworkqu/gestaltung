@@ -41,6 +41,7 @@ import {
   getPublishedPart,
 } from "@/lib/store/public-catalog";
 import { backupLine, leadInSentence, sourceLine } from "@/lib/store/part-source";
+import { legacySkuTarget, legacyTargetPath } from "@/lib/store/legacy-sku";
 import { GALLERY_SIZES, IMAGE_WIDTHS, sizedImage, sizedSrcSet } from "@/lib/store/image-url";
 import { MessagesScope } from "@/components/i18n/messages-scope";
 import { TurnstileChallenge } from "@/components/turnstile-challenge";
@@ -118,6 +119,15 @@ export default async function PartDetailPage({
     const survivorSku = await getMergedRedirectSku(sku);
     if (survivorSku) {
       permanentRedirect(`/${asLocale(locale)}/store/${encodeURIComponent(survivorSku)}`);
+    }
+    // An old GR-… placeholder link (lib/store/legacy-sku.ts): those rows were
+    // deleted or unpublished, never merged, so the lookup above cannot know
+    // them. A product target is used only while it is still on sale.
+    const legacy = legacySkuTarget(sku);
+    if (legacy) {
+      const onSale = legacy.kind !== "product" || (await loadPart(legacy.sku)) !== null;
+      const target = onSale ? legacy : ({ kind: "category", category: legacy.fallback } as const);
+      permanentRedirect(`/${asLocale(locale)}${legacyTargetPath(target)}`);
     }
     notFound();
   }
