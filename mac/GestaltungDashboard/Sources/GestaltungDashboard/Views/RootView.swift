@@ -23,7 +23,7 @@ enum Tab: String, CaseIterable, Identifiable {
 }
 
 struct RootView: View {
-    @State private var store = Store()
+    let store: Store
     @State private var company: CompanyStore?
     @State private var section: Section = .site(.overview)
     @State private var refreshTask: Task<Void, Never>?
@@ -236,9 +236,12 @@ struct RootView: View {
         refreshTask?.cancel()
         refreshTask = Task {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(60))
+                // Every fifteen minutes, while the window is open, ask whether
+                // anything changed (about 9 KB, measured). Rows are downloaded
+                // only for the tables that did. The toolbar button reads everything.
+                try? await Task.sleep(for: .seconds(900))
                 if Task.isCancelled { break }
-                await store.refresh()
+                await store.refresh(force: false)
             }
         }
     }

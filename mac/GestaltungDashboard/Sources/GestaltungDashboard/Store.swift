@@ -65,6 +65,8 @@ final class Store {
 
     private var supabase: Supabase?
     private var opsProbe: Ops?
+    /// Each table's fingerprint at the last successful download of it.
+    private var stamps: [String: String] = [:]
 
     init() {
         do {
@@ -202,8 +204,32 @@ final class Store {
 
     // MARK: - Loading
 
-    func refresh() async {
+    /// The tables the dashboard reads, each with the column that moves when
+    /// the table does. `stamp` turns that into a fingerprint of a few hundred
+    /// bytes, so a table is downloaded only when something in it changed.
+    private static let watched: [(table: String, column: String)] = [
+        ("projects", "updated_at"), ("idea_sessions", "updated_at"), ("part_orders", "updated_at"),
+        ("project_events", "created_at"), ("analysis_runs", "created_at"), ("ai_usage", "created_at"),
+        ("profiles", "created_at"), ("cad_generations", "created_at"), ("inquiries", "created_at"),
+    ]
+    /// These three have no "last changed" column, so an edit to an existing
+    /// row does not move their fingerprint. They are small, so they are read
+    /// again whenever anything else moved.
+    private static let noChangeColumn: Set<String> = ["profiles", "cad_generations", "inquiries"]
+
+    /// Every byte fetched here counts against the database plan's monthly
+    /// download allowance, and this runs unattended all day, so it is kept
+    /// small on purpose (in December 2026 a once-a-minute refresh of everything
+    /// used 570 MB a day and took the project over its limit):
+    ///  - A timed refresh (`force: false`) first asks each table for its
+    ///    fingerprint and downloads only the tables that moved. With no
+    ///    customer activity it downloads no rows at all.
+    ///  - `force: true` (the Refresh button, and the first load) reads everything.
+    ///  - `analysis_runs` leaves out `raw_text` and `parsed_response`: they
+    ///    were 95% of that table's size and no screen showed them.
+    func refresh(force: Bool = true) async {
         guard let supabase, let opsProbe else { return }
+        guard !loading else { return }
         loading = true
         loadErrors = []
         defer { loading = false; lastRefresh = Date() }
@@ -211,57 +237,84 @@ final class Store {
         // The local machine never depends on the network, so start it first.
         async let opsSnapshot = opsProbe.snapshot()
 
+        var seen: [String: String] = [:]
+        await withTaskGroup(of: (String, String?).self) { group in
+            for w in Self.watched {
+                group.addTask { (w.table, try? await supabase.stamp(w.table, column: w.column)) }
+            }
+            for await (table, stamp) in group { if let stamp { seen[table] = stamp } }
+        }
+        let fresh = seen
+        let known = stamps
+        // A fingerprint that could not be read counts as "moved": better one
+        // extra download than a screen that silently stops updating.
+        let moved = Set(Self.watched.map(\.table).filter { force || fresh[$0] == nil || fresh[$0] != known[$0] })
+        let want: (String) -> Bool = { moved.contains($0) || (!moved.isEmpty && Self.noChangeColumn.contains($0)) }
+        let (wProjects, wProfiles, wSessions) = (want("projects"), want("profiles"), want("idea_sessions"))
+        let (wEvents, wRuns, wUsage) = (want("project_events"), want("analysis_runs"), want("ai_usage"))
+        let (wCad, wInquiries, wOrders) = (want("cad_generations"), want("inquiries"), want("part_orders"))
+        let wParts = !moved.isEmpty
+
         // Each table is fetched independently: one failing table must not blank
         // the whole dashboard, so every failure is collected and shown instead.
-        async let projectsTask = fetch("projects") {
+        async let projectsTask: [ProjectRow]? = wProjects ? await fetch("projects") {
             try await supabase.rows("projects",
                 select: "id,user_id,name,notes,brief,stage,status,build_route,is_test,contact_email,created_at,updated_at,studio,spec,bom,netlist,firmware,disciplines,cad_tier",
                 order: "updated_at.desc", limit: 500, as: ProjectRow.self)
-        }
-        async let profilesTask = fetch("profiles") {
+        } : nil
+        async let profilesTask: [ProfileRow]? = wProfiles ? await fetch("profiles") {
             try await supabase.rows("profiles", select: "id,role,full_name,locale,email,phone,created_at",
                                     order: "created_at.desc", limit: 1000, as: ProfileRow.self)
-        }
-        async let sessionsTask = fetch("idea_sessions") {
+        } : nil
+        async let sessionsTask: [IdeaSessionRow]? = wSessions ? await fetch("idea_sessions") {
             try await supabase.rows("idea_sessions", order: "updated_at.desc", limit: 1000, as: IdeaSessionRow.self)
-        }
-        async let eventsTask = fetch("project_events") {
+        } : nil
+        async let eventsTask: [EventRow]? = wEvents ? await fetch("project_events") {
             try await supabase.rows("project_events", order: "created_at.desc", limit: 2000, as: EventRow.self)
-        }
-        async let runsTask = fetch("analysis_runs") {
+        } : nil
+        async let runsTask: [AnalysisRunRow]? = wRuns ? await fetch("analysis_runs") {
             try await supabase.rows("analysis_runs",
-                select: "id,project_id,user_id,feature,provider,model,attempt,outcome,error,raw_text,parsed_response,created_at",
+                select: "id,project_id,user_id,feature,provider,model,attempt,outcome,error,created_at",
                 order: "created_at.desc", limit: 1000, as: AnalysisRunRow.self)
-        }
-        async let usageTask = fetch("ai_usage") {
+        } : nil
+        async let usageTask: [AIUsageRow]? = wUsage ? await fetch("ai_usage") {
             try await supabase.rows("ai_usage", order: "created_at.desc", limit: 2000, as: AIUsageRow.self)
-        }
-        async let cadTask = fetch("cad_generations") {
+        } : nil
+        async let cadTask: [CadGenRow]? = wCad ? await fetch("cad_generations") {
             try await supabase.rows("cad_generations",
                 select: "id,project_id,tier,status,error,model,created_at,delivered_at",
                 order: "created_at.desc", limit: 500, as: CadGenRow.self)
-        }
-        async let inquiriesTask = fetch("inquiries") {
+        } : nil
+        async let inquiriesTask: [InquiryRow]? = wInquiries ? await fetch("inquiries") {
             try await supabase.rows("inquiries", order: "created_at.desc", limit: 500, as: InquiryRow.self)
-        }
-        async let ordersTask = fetch("part_orders") {
+        } : nil
+        async let ordersTask: [PartOrderRow]? = wOrders ? await fetch("part_orders") {
             try await supabase.rows("part_orders",
                 select: "id,customer_name,customer_email,status,total_qar,created_at,is_test",
                 order: "created_at.desc", limit: 500, as: PartOrderRow.self)
-        }
-        async let partsTask = fetchCount("parts") { try await supabase.count("parts") }
+        } : nil
+        async let partsTask: Int? = wParts ? await fetchCount("parts") { try await supabase.count("parts") } : nil
 
-        projects = await projectsTask ?? projects
-        profiles = await profilesTask ?? profiles
-        sessions = await sessionsTask ?? sessions
-        events = await eventsTask ?? events
-        runs = await runsTask ?? runs
-        usage = await usageTask ?? usage
-        cad = await cadTask ?? cad
-        inquiries = await inquiriesTask ?? inquiries
-        orders = await ordersTask ?? orders
+        // A table's fingerprint is remembered only once its rows arrived, so a
+        // failed download is tried again next time.
+        if let v = await projectsTask { projects = v; stamps["projects"] = fresh["projects"] }
+        if let v = await profilesTask { profiles = v; stamps["profiles"] = fresh["profiles"] }
+        if let v = await sessionsTask { sessions = v; stamps["idea_sessions"] = fresh["idea_sessions"] }
+        if let v = await eventsTask { events = v; stamps["project_events"] = fresh["project_events"] }
+        if let v = await runsTask { runs = v; stamps["analysis_runs"] = fresh["analysis_runs"] }
+        if let v = await usageTask { usage = v; stamps["ai_usage"] = fresh["ai_usage"] }
+        if let v = await cadTask { cad = v; stamps["cad_generations"] = fresh["cad_generations"] }
+        if let v = await inquiriesTask { inquiries = v; stamps["inquiries"] = fresh["inquiries"] }
+        if let v = await ordersTask { orders = v; stamps["part_orders"] = fresh["part_orders"] }
         partsCount = await partsTask ?? partsCount
         ops = await opsSnapshot
+    }
+
+    /// Only the checks on this Mac (site, tunnel, logs). Uses no database
+    /// download at all, so it can run often.
+    func refreshOps() async {
+        guard let opsProbe else { return }
+        ops = await opsProbe.snapshot()
     }
 
     private func fetch<T>(_ label: String, _ work: () async throws -> [T]) async -> [T]? {
