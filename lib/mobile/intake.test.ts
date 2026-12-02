@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildIntake,
+  groupPhotos,
+  senderLabel,
   draftExtras,
   draftPathFor,
   draftToAddStock,
@@ -153,7 +155,7 @@ describe("draftExtras", () => {
 });
 
 describe("buildIntake", () => {
-  const photo = (path: string, at: string): InboxPhoto => ({ path, bytes: 100, at, drafted: false });
+  const photo = (path: string, at: string, by: string | null = null): InboxPhoto => ({ path, bytes: 100, at, drafted: false, by });
   const file = (photoPath: string, at: string): DraftFile => ({
     path: draftPathFor(photoPath),
     draft: draft({ photo: photoPath, at }),
@@ -170,6 +172,61 @@ describe("buildIntake", () => {
   });
 
   it("an empty inbox is an empty view, not a failure", () => {
-    expect(buildIntake([], [])).toEqual({ waiting: [], ready: [], totals: { waiting: 0, ready: 0 } });
+    expect(buildIntake([], [])).toEqual({ waiting: [], groups: [], ready: [], totals: { waiting: 0, ready: 0 } });
+  });
+});
+
+describe("grouping the inbox by person", () => {
+  const photo = (path: string, at: string, by: string | null, drafted = false): InboxPhoto => ({
+    path,
+    bytes: 100,
+    at,
+    drafted,
+    by,
+  });
+
+  it("puts whoever sent something most recently first", () => {
+    const groups = groupPhotos([
+      photo("inbox/a.jpg", "2026-12-01T09:00:00Z", "worker@example.com"),
+      photo("inbox/b.jpg", "2026-12-02T09:00:00Z", "newhand@example.com"),
+      photo("inbox/c.jpg", "2026-12-02T10:00:00Z", "worker@example.com"),
+    ]);
+    expect(groups.map((g) => g.by)).toEqual(["worker@example.com", "newhand@example.com"]);
+    expect(groups[0].photos).toHaveLength(2);
+    expect(groups[0].lastAt).toBe("2026-12-02T10:00:00Z");
+  });
+
+  it("counts only what Claude has not described yet", () => {
+    const groups = groupPhotos([
+      photo("inbox/a.jpg", "2026-12-01T09:00:00Z", "worker@example.com", true),
+      photo("inbox/b.jpg", "2026-12-01T10:00:00Z", "worker@example.com", false),
+    ]);
+    expect(groups[0].waiting).toBe(1);
+    expect(groups[0].photos).toHaveLength(2);
+  });
+
+  it("keeps photos from before senders were recorded, in their own pile, last", () => {
+    const groups = groupPhotos([
+      photo("inbox/old.jpg", "2026-12-03T09:00:00Z", null),
+      photo("inbox/new.jpg", "2026-12-01T09:00:00Z", "worker@example.com"),
+    ]);
+    // Newest first would have put the unattributed pile on top; it is history,
+    // not someone's work, so it goes last whatever its date.
+    expect(groups.map((g) => g.by)).toEqual(["worker@example.com", null]);
+    expect(groups[1].label).toBe("Before senders were recorded");
+  });
+
+  it("reads a heading off the address", () => {
+    expect(senderLabel("new.hand1204@example.com")).toBe("New Hand");
+    expect(senderLabel("owner@example.com")).toBe("Owner");
+  });
+
+  it("buildIntake exposes the groups beside the flat list", () => {
+    const view = buildIntake(
+      [photo("inbox/a.jpg", "2026-12-01T09:00:00Z", "worker@example.com"), photo("inbox/b.jpg", "2026-12-02T09:00:00Z", null)],
+      [],
+    );
+    expect(view.waiting).toHaveLength(2);
+    expect(view.groups.map((g) => g.label)).toEqual(["Worker", "Before senders were recorded"]);
   });
 });

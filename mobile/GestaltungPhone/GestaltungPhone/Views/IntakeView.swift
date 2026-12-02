@@ -159,29 +159,44 @@ struct IntakeScreen: View {
 
     // MARK: - Photos
 
+    /// By person: each sender's pile together, most recent sender first. One
+    /// row of thumbnails per person reads far better on a phone than one long
+    /// strip of everybody's.
     @ViewBuilder
     private var waitingSection: some View {
-        let photos = view?.waiting ?? []
-        Section {
-            if photos.isEmpty {
+        let groups = view?.groups ?? []
+        if groups.isEmpty {
+            Section {
                 Text("The inbox is empty.").font(.caption).foregroundStyle(Viz.inkMuted)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(photos) { p in
-                            VStack(spacing: 4) {
-                                thumbnail(p.path, size: 96)
-                                Text(p.drafted ? "Described" : "Waiting")
-                                    .font(.caption2)
-                                    .foregroundStyle(p.drafted ? Viz.good : Viz.inkMuted)
+            } header: {
+                Text("Photos waiting")
+            }
+        } else {
+            ForEach(groups) { group in
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(group.photos) { p in
+                                VStack(spacing: 4) {
+                                    thumbnail(p.path, size: 96)
+                                    Text(p.drafted ? "Described" : "Waiting")
+                                        .font(.caption2)
+                                        .foregroundStyle(p.drafted ? Viz.good : Viz.inkMuted)
+                                }
                             }
                         }
+                        .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 4)
+                } header: {
+                    HStack(spacing: 6) {
+                        Image(systemName: group.by == nil ? "questionmark.circle" : "person.crop.circle")
+                        Text(group.label)
+                        if group.waiting > 0 {
+                            Text("· \(group.waiting) for Claude").foregroundStyle(Viz.warning)
+                        }
+                    }
                 }
             }
-        } header: {
-            Text("Photos waiting (\(view?.totals.waiting ?? 0))")
         }
     }
 

@@ -23,6 +23,13 @@ export const INBOX_PREFIX = "inbox";
 export const DRAFT_PREFIX = "drafts";
 /** A photo that has been turned into a part: kept, so a mistake can be undone. */
 export const DONE_PREFIX = "done";
+/**
+ * Who sent each photo, one small file per photo. A sidecar rather than a
+ * column, for the same reason the drafts are files: no migration, and it can
+ * be read by eye. Storage has nowhere to put the uploader — the upload runs as
+ * the service role, so the bucket's own `owner` is always empty.
+ */
+export const SENDER_PREFIX = "by";
 
 /** What a phone camera produces, and all we accept. */
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic"] as const;
@@ -91,10 +98,27 @@ export type InboxPhoto = {
   at: string;
   /** True once a draft names this photo: it is waiting for the owner, not for Claude. */
   drafted: boolean;
+  /** Who put it there, when that was recorded. Older photos have none. */
+  by: string | null;
+};
+
+/** One person's photos, for a screen arranged by who sent what. */
+export type PhotoGroup = {
+  /** The sender's e-mail, or null for photos from before senders were recorded. */
+  by: string | null;
+  /** What to show as the heading. */
+  label: string;
+  photos: InboxPhoto[];
+  /** Still waiting for Claude to describe them. */
+  waiting: number;
+  /** The newest photo in the group, which is what the groups are sorted by. */
+  lastAt: string;
 };
 
 export type IntakeView = {
   waiting: InboxPhoto[];
+  /** The same photos, arranged by who sent them. */
+  groups: PhotoGroup[];
   ready: DraftFile[];
   /** Counts for the tile on the home screen. */
   totals: { waiting: number; ready: number };
@@ -116,6 +140,12 @@ export function photoPath(type: PhotoType, now: Date, rand: string): string {
   const day = now.toISOString().slice(0, 10);
   const tag = rand.replace(/[^a-z0-9]/gi, "").slice(0, 8).toLowerCase() || "x";
   return `${INBOX_PREFIX}/${day}-${tag}.${EXT[type]}`;
+}
+
+/** The sender note that belongs to a photo: same name, .json, in by/. */
+export function senderPathFor(photo: string): string {
+  const base = photo.split("/").pop() ?? "";
+  return `${SENDER_PREFIX}/${base.replace(/\.[a-z0-9]+$/i, "")}.json`;
 }
 
 /** The draft that belongs to a photo: same name, .json, in drafts/. */
@@ -256,7 +286,54 @@ export function buildIntake(photos: InboxPhoto[], drafts: DraftFile[]): IntakeVi
   const ready = [...drafts].sort((a, b) => (a.draft.at < b.draft.at ? 1 : a.draft.at > b.draft.at ? -1 : 0));
   return {
     waiting,
+    groups: groupPhotos(waiting),
     ready,
     totals: { waiting: waiting.filter((p) => !p.drafted).length, ready: ready.length },
   };
+}
+
+/**
+ * The same photos, arranged by who sent them.
+ *
+ * Whoever sent something most recently comes first, so the pile you are
+ * working through is at the top. Photos from before senders were recorded are
+ * kept, in their own group at the end, rather than being hidden or guessed at.
+ */
+export function groupPhotos(photos: InboxPhoto[]): PhotoGroup[] {
+  const byPerson = new Map<string, PhotoGroup>();
+  for (const p of photos) {
+    const key = p.by ?? "";
+    let group = byPerson.get(key);
+    if (!group) {
+      group = {
+        by: p.by,
+        label: p.by ? senderLabel(p.by) : "Before senders were recorded",
+        photos: [],
+        waiting: 0,
+        lastAt: p.at,
+      };
+      byPerson.set(key, group);
+    }
+    group.photos.push(p);
+    if (!p.drafted) group.waiting += 1;
+    if (p.at > group.lastAt) group.lastAt = p.at;
+  }
+  return [...byPerson.values()].sort((a, b) => {
+    // The unattributed pile is history, not someone's work: it goes last.
+    if ((a.by === null) !== (b.by === null)) return a.by === null ? 1 : -1;
+    return a.lastAt < b.lastAt ? 1 : a.lastAt > b.lastAt ? -1 : 0;
+  });
+}
+
+/** A readable heading for a sender: the name part of the address. */
+export function senderLabel(email: string): string {
+  const head = email.split("@")[0] ?? "";
+  if (!head) return email;
+  return (
+    head
+      .replace(/[._-]+/g, " ")
+      .replace(/\d+/g, "")
+      .trim()
+      .replace(/\b[a-z]/g, (c) => c.toUpperCase()) || head
+  );
 }
