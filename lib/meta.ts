@@ -14,6 +14,7 @@ export type MetaKey =
   | "success"
   | "about"
   | "contact"
+  | "feedback"
   | "drawing"
   | "students"
   | "schools"
@@ -39,6 +40,8 @@ const PAGES: Record<MetaKey, { path: string; noindex?: boolean }> = {
   success: { path: "/store/checkout/success", noindex: true },
   about: { path: "/about" },
   contact: { path: "/contact" },
+  // Reached from a link we send to customers, not from search.
+  feedback: { path: "/feedback", noindex: true },
   drawing: { path: "/design/drawing" },
   students: { path: "/students" },
   schools: { path: "/schools" },
