@@ -102,6 +102,14 @@ case "$code" in
   200|307|308)
     say "site answered HTTP $code — now live on $NEW_SHA"
     say "previous build kept at $LIVE/.next.old"
+    # A new build starts with no product pages built, so the first visitor to
+    # each one waits. Open the most visited ones again, slowly and in the
+    # background (60 pages, one every 5 s; never the whole catalogue, because
+    # each first build reads the database). ops/mac/warm-products.mjs says why.
+    if [ -f "$LIVE/ops/mac/warm-products.mjs" ]; then
+      (cd "$LIVE" && SITE_ACCESS_LOG_DIR="$LOGD/access" nohup node ops/mac/warm-products.mjs >> "$LOGD/warm.log" 2>&1 &)
+      say "warm-up of the most visited product pages started (log: $LOGD/warm.log)"
+    fi
     exit 0;;
   *)
     say "the new build answered HTTP $code — rolling back to $OLD_SHA"

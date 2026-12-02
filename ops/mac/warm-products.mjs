@@ -15,9 +15,8 @@
 // visits are a long tail (443 different products in ten days, the busiest
 // opened 7 times), so this helps the popular pages and nothing else.
 //
-// NOT INSTALLED. Nothing calls this yet. To use it, update-live.command would
-// run it in the background after "now live on …":
-//   node ops/mac/warm-products.mjs >> logs/warm.log 2>&1 &
+// INSTALLED 2026-12-02 (owner's yes): update-live.command runs it in the
+// background after "now live on …" and writes to logs/warm.log.
 //
 //   WARM_LIMIT=60  WARM_DELAY_MS=5000  WARM_DAYS=14  WARM_MIN_OPENS=2
 //   SITE_ACCESS_LOG_DIR=<folder>  WARM_ORIGIN=http://127.0.0.1:3000
