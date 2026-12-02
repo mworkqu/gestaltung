@@ -9,10 +9,10 @@ import { parseAccessLog } from "@/lib/mobile/sections/traffic";
 import { createAccessLog, OPEN_PREFIX, requestKind } from "../../services/access-log.mjs";
 
 describe("page-opened signal", () => {
-  it("is off until the owner decides, and only a known word turns it on", () => {
-    expect(openSignalMode(undefined)).toBe("off");
-    expect(openSignalMode("yes")).toBe("off");
-    expect(openSignalMode("all")).toBe("all");
+  it("counts every visitor by default (owner decision 2026-12-02), and only a known word changes that", () => {
+    expect(openSignalMode(undefined)).toBe("all");
+    expect(openSignalMode("yes")).toBe("all");
+    expect(openSignalMode("off")).toBe("off");
     expect(openSignalMode("consent")).toBe("consent");
   });
 

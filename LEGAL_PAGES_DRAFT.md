@@ -251,7 +251,7 @@
 
 ## Privacy — English
 
-**Last updated: 3 October 2026**
+**Last updated: 2 December 2026**
 
 **1. Who is responsible.** Gestaltung for Trading and Services W.L.L (C.R. 236988), Rafal Tower, Lusail, Qatar. We follow Qatar's Personal Data Privacy Protection Law No. 13 of 2016.
 
@@ -264,6 +264,8 @@
 - Project briefs and files you upload.
 - Your cart.
 - Basic usage data through analytics, only after you consent to cookies.
+
+Our own server keeps an anonymous count of the pages that are opened. It uses no cookie, stores no IP address, and cannot identify you.
 
 **3. Why we collect it.** To process and deliver orders, to produce your custom jobs, to answer inquiries, to run the planning tool, to keep accounting records, and to improve the site.
 
@@ -299,7 +301,7 @@
 
 ## الخصوصية — العربية
 
-**آخر تحديث: 3 أكتوبر 2026**
+**آخر تحديث: 2 ديسمبر 2026**
 
 **1. الجهة المسؤولة.** جستالتونج للتجارة والخدمات ذ.م.م (سجل تجاري 236988)، برج رافال، لوسيل، قطر. نلتزم بقانون حماية خصوصية البيانات الشخصية القطري رقم 13 لسنة 2016.
 
@@ -312,6 +314,8 @@
 - ملخصات المشاريع والملفات التي ترفعها.
 - سلة مشترياتك.
 - بيانات استخدام أساسية عبر أدوات التحليل، بعد موافقتك على ملفات تعريف الارتباط فقط.
+
+يحتفظ خادمنا بعدد مجهول الهوية للصفحات التي تُفتح. لا يستخدم ملفات تعريف الارتباط، ولا يخزّن عنوان IP، ولا يمكنه تحديد هويتك.
 
 **3. سبب الجمع.** لمعالجة الطلبات وتوصيلها، وتنفيذ أعمال التصنيع المخصّص، والردّ على الاستفسارات، وتشغيل أداة التخطيط، وحفظ السجلات المحاسبية، وتحسين الموقع.
 

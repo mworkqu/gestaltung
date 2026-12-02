@@ -21,13 +21,15 @@ export const OPEN_SIGNAL_PREFIX = "/api/open";
  *  - "off": nobody. The log then keeps its old meaning.
  *  - "consent": only visitors who pressed Accept on the cookie notice.
  *  - "all": every visitor.
- * The privacy page says usage data is collected "only after you consent to
- * cookies", so "all" is the owner's decision to make, not a default: until he
- * decides, the build ships "off". NEXT_PUBLIC_PAGE_OPEN_SIGNAL overrides it for
- * a local test.
+ * "all" is the owner's decision (2026-12-02), made together with the sentence
+ * he added to the privacy page that day: "Our own server keeps an anonymous
+ * count of the pages that are opened. It uses no cookie, stores no IP address,
+ * and cannot identify you." Do not widen what the signal carries without
+ * changing that sentence first. NEXT_PUBLIC_PAGE_OPEN_SIGNAL overrides the
+ * mode for a local test.
  */
 export type OpenSignalMode = "off" | "consent" | "all";
-const DEFAULT_OPEN_SIGNAL_MODE: OpenSignalMode = "off";
+const DEFAULT_OPEN_SIGNAL_MODE: OpenSignalMode = "all";
 
 export function openSignalMode(raw: string | undefined = process.env.NEXT_PUBLIC_PAGE_OPEN_SIGNAL): OpenSignalMode {
   return raw === "all" || raw === "consent" || raw === "off" ? raw : DEFAULT_OPEN_SIGNAL_MODE;
