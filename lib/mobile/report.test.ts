@@ -7,7 +7,16 @@ import { buildOrders, stageTimings } from "@/lib/mobile/sections/orders";
 import { buildPeople } from "@/lib/mobile/sections/people";
 import { buildSourcing, priceMoves } from "@/lib/mobile/sections/sourcing";
 import { buildStore } from "@/lib/mobile/sections/store";
-import { buildTraffic, isPageView, isProbe, parseAccessLog } from "@/lib/mobile/sections/traffic";
+import {
+  buildTraffic,
+  countedViews,
+  isPageView,
+  isProbe,
+  MEASURED,
+  parseAccessLog,
+  whereTheyStop,
+  type AccessEntry,
+} from "@/lib/mobile/sections/traffic";
 
 // A fixed "now" so every window is deterministic. Mid-afternoon in Doha, so a
 // day bucket cannot straddle midnight by accident.
@@ -479,6 +488,155 @@ describe("sourcing findings say what to do", () => {
   it("points at the list that holds the reason, either way", () => {
     const note = build([run({ error: "something else entirely" })]).notes.find((n) => n.includes("did not finish cleanly"));
     expect(note).toContain("Last sync");
+  });
+});
+
+describe("real page opens", () => {
+  // 2026-12-10 08:00 UTC, inside the fixed window below.
+  const T = Date.parse("2026-12-10T08:00:00Z");
+  const LATER = Date.parse("2026-12-12T12:00:00Z");
+  const line = (over: Partial<AccessEntry>): AccessEntry => ({ t: T, p: "/en", s: 200, d: 20, v: "aaa", b: 0, c: "QA", r: "", ...over });
+  const build = (entries: AccessEntry[]) => buildTraffic({ entries, windowDays: 30, daysOnFile: 3, now: LATER });
+  const tile = (section: ReturnType<typeof build>, label: string) => section.tiles.find((t) => t.label === label);
+
+  it("does not count a background load", () => {
+    // Home really opened; the router then fetched four pages nobody clicked.
+    const section = build([
+      line({ t: T }),
+      line({ t: T + 50, o: 1, s: 204, d: 1 }),
+      ...["/en/store", "/en/store/cart", "/en/order", "/en/projects/new"].map((p, i) => line({ t: T + 100 + i, p, f: 1 })),
+    ]);
+    expect(tile(section, "Page views")?.value).toBe("1");
+    expect(tile(section, "Left after one page")?.value).toBe("100%");
+    expect(section.tables.find((t) => t.title === "Most opened pages")?.rows).toEqual([["/en", "1", "1"]]);
+  });
+
+  it("does not count a background load on a day with no real-open reports either", () => {
+    const { views } = countedViews([line({}), line({ t: T + 1, p: "/en/store", f: 1 })]);
+    expect(views.map((e) => e.p)).toEqual(["/en"]);
+  });
+
+  it("counts a real click once, whether or not the click sent a request", () => {
+    const section = build([
+      // A whole page load: the server's line and the browser's report.
+      line({ t: T }),
+      line({ t: T + 50, o: 1, s: 204, d: 1 }),
+      // A click the router had to fetch: its request, then the report.
+      line({ t: T + 5000, p: "/en/store", n: 1 }),
+      line({ t: T + 5050, p: "/en/store", o: 1, s: 204, d: 1 }),
+      // A click answered from memory: no request at all, only the report.
+      line({ t: T + 9000, p: "/en/store/cart", o: 1, s: 204, d: 1 }),
+    ]);
+    expect(tile(section, "Page views")?.value).toBe("3");
+    expect(tile(section, "Visits")?.value).toBe("1");
+    expect(tile(section, "Pages a visit")?.value).toBe("3.0");
+    expect(section.tables.find((t) => t.title === "Where they arrive")?.rows).toEqual([["/en", "1"]]);
+    expect(section.tables.find((t) => t.title === "Where they leave")?.rows).toEqual([["/en/store/cart", "1"]]);
+  });
+
+  it("keeps the report out of the server's answers, errors and speed", () => {
+    const section = build([line({ d: 40 }), line({ t: T + 50, o: 1, s: 204, d: 1 })]);
+    expect(section.tables.find((t) => t.title === "Answers")?.rows).toEqual([["200", "1"]]);
+    expect(tile(section, "Median page time")?.value).toBe("40 ms");
+  });
+
+  it("does not take a crawler's report for a person", () => {
+    expect(countedViews([line({ o: 1, b: 1 })]).views).toHaveLength(0);
+  });
+
+  it("still reads a line written before the change, and labels its day as an upper limit", () => {
+    const old = '{"t":1796108400000,"p":"/en/store","s":200,"d":31,"v":"abc123","b":0,"c":"QA","r":"google.com"}';
+    const [entry] = parseAccessLog(old);
+    expect(entry).toEqual({ t: 1796108400000, p: "/en/store", s: 200, d: 31, v: "abc123", b: 0, c: "QA", r: "google.com" });
+    expect(isPageView(entry)).toBe(true);
+
+    const section = buildTraffic({ entries: [entry], windowDays: 30, daysOnFile: 1, now: entry.t + 3_600_000 });
+    expect(tile(section, "Page views")?.value).toBe("1");
+    expect(tile(section, "Page views")?.hint).toContain(MEASURED.upper);
+    expect(section.tables.find((t) => t.title === "How each day was counted")?.rows[0][3]).toBe(MEASURED.upper);
+    expect(section.notes.some((n) => n.includes("upper limits"))).toBe(true);
+    expect(section.series[0].title).toContain("includes background loading");
+  });
+
+  it("reads the three new marks and ignores anything else in their place", () => {
+    const text = [
+      '{"t":1,"p":"/en","s":200,"d":5,"v":"a","b":0,"c":"","r":"","f":1}',
+      '{"t":2,"p":"/en","s":200,"d":5,"v":"a","b":0,"c":"","r":"","n":1}',
+      '{"t":3,"p":"/en","s":204,"d":1,"v":"a","b":0,"c":"","r":"","o":1}',
+      '{"t":4,"p":"/en","s":200,"d":5,"v":"a","b":0,"c":"","r":"","o":"yes","f":true}',
+    ].join("\n");
+    expect(parseAccessLog(text).map((e) => [e.f, e.n, e.o])).toEqual([
+      [1, undefined, undefined],
+      [undefined, 1, undefined],
+      [undefined, undefined, 1],
+      [undefined, undefined, undefined],
+    ]);
+  });
+
+  it("labels each day by how it was counted, and never mixes the two silently", () => {
+    const dayBefore = T - 86_400_000;
+    const section = build([
+      line({ t: dayBefore, v: "old" }),
+      line({ t: dayBefore + 10, p: "/en/store", v: "old" }),
+      line({ t: T, o: 1, s: 204 }),
+    ]);
+    const rows = section.tables.find((t) => t.title === "How each day was counted")?.rows ?? [];
+    expect(rows).toEqual([
+      ["2026-12-10", "1", "1", MEASURED.exact],
+      ["2026-12-09", "2", "1", MEASURED.upper],
+    ]);
+    expect(tile(section, "Page views")?.hint).toContain("days before 2026-12-10 include background loading");
+    expect(section.notes.some((n) => n.includes("Real page opens are counted from 2026-12-10"))).toBe(true);
+  });
+
+  it("says a day is a lower limit when background loads are marked but nothing reports opens", () => {
+    const section = build([line({}), line({ t: T + 1, p: "/en/store", f: 1 })]);
+    expect(section.tables.find((t) => t.title === "How each day was counted")?.rows[0][3]).toBe(MEASURED.lower);
+  });
+
+  it("builds the steps from real opens only, one visit at a time", () => {
+    const open = (p: string, t: number, v = "aaa") => line({ p, t, v, o: 1, s: 204 });
+    const table = whereTheyStop([
+      open("/en", T),
+      open("/en/store", T + 1),
+      open("/en/store/VLT-1", T + 2),
+      open("/en/store/cart", T + 3),
+      open("/en/store/checkout", T + 4),
+      open("/en/store/checkout/success", T + 5),
+      // A second visitor stops at the cart.
+      open("/ar", T, "bbb"),
+      open("/ar/store/VLT-1", T + 2, "bbb"),
+      open("/ar/store/cart", T + 3, "bbb"),
+      // A third plans a project; a fourth only looks at an old one.
+      open("/en/projects/new", T, "ccc"),
+      open("/en/projects/9f1c/studio", T + 9, "ccc"),
+      open("/en/projects/77aa/studio", T, "ddd"),
+      open("/en/order", T, "eee"),
+    ]);
+    expect(table.rows).toEqual([
+      ["Home", "2", "—"],
+      ["Store", "1", "—"],
+      ["Product", "2", "—"],
+      ["Cart", "2", "—"],
+      ["Checkout", "1", "50%"],
+      ["Order placed", "1", "100%"],
+      ['"Plan my project"', "1", "—"],
+      ["Project started", "1", "100%"],
+      ['"Build this for me"', "1", "—"],
+      ["Request sent", "not measured", "the form confirms on the same page"],
+    ]);
+  });
+
+  it("answers \"not measured\" for every step when there are no real opens", () => {
+    const section = buildTraffic({
+      entries: [{ t: NOW - 1000, p: "/en/store/cart", s: 200, d: 10, v: "a", b: 0, c: "", r: "" }],
+      windowDays: 30,
+      daysOnFile: 1,
+      now: NOW,
+    });
+    const table = section.tables.find((t) => t.title === "Where people stop");
+    expect(table?.rows).toHaveLength(10);
+    expect(table?.rows.every((r) => r[1] === "not measured")).toBe(true);
   });
 });
 

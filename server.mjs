@@ -63,9 +63,11 @@ const PUBLIC_PORT = Number(SITE_ORIGIN.port || (PUBLIC_PROTO === "https" ? 443 :
 const ACCESS_LOG_DIR =
   process.env.SITE_ACCESS_LOG_DIR ?? join(dirname(fileURLToPath(import.meta.url)), "..", "logs", "access");
 let accessLog = { record() {}, close: async () => {} };
+let requestKind = () => undefined;
 try {
-  const { createAccessLog } = await import("./services/access-log.mjs");
-  accessLog = createAccessLog({ dir: ACCESS_LOG_DIR });
+  const mod = await import("./services/access-log.mjs");
+  accessLog = mod.createAccessLog({ dir: ACCESS_LOG_DIR });
+  if (typeof mod.requestKind === "function") requestKind = mod.requestKind;
 } catch {
   // No access-log module in this build: serve without recording.
 }
@@ -101,7 +103,11 @@ async function main() {
     // connection is recorded with the status it got.
     const startedAt = Date.now();
     if (isSiteUse(req)) globalThis.__gestaltungLastSiteUse = startedAt;
-    res.on("close", () => accessLog.record(req, res, startedAt));
+    // Read now, not at "close": Next removes the router's headers from
+    // req.headers while it works, and they are what tells a background load
+    // from a real click.
+    const kind = requestKind(req.headers);
+    res.on("close", () => accessLog.record(req, res, startedAt, kind));
     return handler(req, res);
   });
   server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT;

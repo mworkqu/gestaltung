@@ -12,6 +12,16 @@
 // days cannot be tied to the same person, so "visitors" is only ever a
 // same-day count.
 //
+// WHAT COUNTS AS A PAGE VIEW (changed 2026-12). The site's router loads pages
+// in the background before anyone clicks them, and the old log could not tell
+// those from clicks: on 2026-12-01, 563 of 1,001 page requests came within two
+// seconds of the same visitor's previous one. And a click on a page loaded that
+// way sends no request at all. So a request is the wrong thing to count. The
+// browser now reports each page that is really shown (`o`, see
+// services/access-log.mjs), and from the first such line onward a page view IS
+// that report and nothing else. Before it, the old rule still applies, and
+// every figure that includes those days says so: they are upper limits.
+//
 // Pure: parsed entries in, one Section out.
 
 import {
@@ -45,6 +55,12 @@ export type AccessEntry = {
   c: string;
   /** Referrer host, or "" for a direct visit. */
   r: string;
+  /** 1 = a background load by the router: nobody saw the page. Absent on lines before 2026-12. */
+  f?: 1;
+  /** 1 = an in-app move (the router asked for a page's data after a click). */
+  n?: 1;
+  /** 1 = the browser reported this page as really shown. `p` is the page. */
+  o?: 1;
 };
 
 export type TrafficInput = {
@@ -55,13 +71,140 @@ export type TrafficInput = {
   now?: number;
 };
 
-/** A page view, not an asset or an API call — what a person actually opened. */
-export function isPageView(entry: AccessEntry): boolean {
-  if (entry.b) return false;
-  const p = entry.p;
+/** A page's path, not an asset or an API call. */
+function isPagePath(p: string): boolean {
   if (p.startsWith("/_next/") || p.startsWith("/api/")) return false;
   if (/\.(?:png|jpe?g|webp|avif|svg|ico|css|js|map|woff2?|ttf|txt|xml|json|pdf)$/i.test(p)) return false;
   return true;
+}
+
+/**
+ * A person's request for a page — the OLD meaning of a page view. It cannot
+ * tell a click from a background load unless the line carries `f`, which lines
+ * before 2026-12 never do.
+ */
+export function isPageView(entry: AccessEntry): boolean {
+  return !entry.b && !entry.o && isPagePath(entry.p);
+}
+
+/** A page a person really had on screen: the browser's own report. */
+function isRealOpen(entry: AccessEntry): boolean {
+  return entry.o === 1 && !entry.b && isPagePath(entry.p);
+}
+
+/**
+ * The page views to count, and the moment from which they are exact.
+ * From the first real-open report onward only reports count (a background load
+ * is never one, and a click answered from memory still is). Before it, the old
+ * rule: every page request, minus the ones marked as background loads.
+ */
+export function countedViews(entries: AccessEntry[]): { views: AccessEntry[]; exactFrom: number | null } {
+  let exactFrom: number | null = null;
+  for (const e of entries) if (e.o === 1 && (exactFrom === null || e.t < exactFrom)) exactFrom = e.t;
+  // The very first report follows its own page load by a moment; without this
+  // margin that one load would be counted under the old rule and again as the
+  // report.
+  const cut = exactFrom === null ? null : exactFrom - CHANGEOVER_MARGIN_MS;
+  const views = entries.filter((e) => (cut !== null && e.t >= cut ? isRealOpen(e) : isPageView(e) && !e.f));
+  return { views, exactFrom };
+}
+
+const CHANGEOVER_MARGIN_MS = 10_000;
+
+/** How one day's page views were arrived at, in the owner's words. */
+export const MEASURED = {
+  exact: "real page opens",
+  mixed: "real page opens for part of the day; the rest includes background loading",
+  lower: "background loading left out, clicks on pages already loaded not counted (a lower limit)",
+  upper: "includes background loading (an upper limit)",
+} as const;
+
+function measuredHow(day: AccessEntry[], dayViews: AccessEntry[]): string {
+  const opens = dayViews.some((e) => e.o === 1);
+  const old = dayViews.some((e) => e.o !== 1);
+  if (opens) return old ? MEASURED.mixed : MEASURED.exact;
+  return day.some((e) => e.f === 1) ? MEASURED.lower : MEASURED.upper;
+}
+
+/**
+ * The words that go with every figure built from page views: whether the whole
+ * window is real page opens, and if not, from which day they are.
+ */
+function howMeasured(exactFrom: number | null, inexact: number) {
+  const exactSince = exactFrom === null ? null : new Date(exactFrom).toISOString().slice(0, 10);
+  const exact = exactFrom !== null && inexact === 0;
+  const caveat = exact ? MEASURED.exact : exactSince ? `days before ${exactSince} include background loading` : MEASURED.upper;
+  const titled = (title: string) => (exact ? title : `${title} (includes background loading)`);
+  return { exactSince, caveat, titled };
+}
+
+const NOT_MEASURED = "not measured";
+
+// Where people stop: each step is a page, and a visit reaches a step when the
+// browser reported that page shown. `after` = only when an earlier step came
+// first in the same visit; `of` = which step the share is taken of.
+const LOCALE = "^/(?:en|ar)";
+const FUNNEL: { step: string; match: RegExp | null; of?: string; after?: string; why?: string }[] = [
+  { step: "Home", match: new RegExp(`${LOCALE}/?$`) },
+  { step: "Store", match: new RegExp(`${LOCALE}/store(?:/search|/collections/[^/]+)?$`) },
+  { step: "Product", match: new RegExp(`${LOCALE}/store/(?!cart$|checkout$|search$|collections$)[^/]+$`) },
+  { step: "Cart", match: new RegExp(`${LOCALE}/store/cart$`) },
+  { step: "Checkout", match: new RegExp(`${LOCALE}/store/checkout$`), of: "Cart" },
+  { step: "Order placed", match: new RegExp(`${LOCALE}/store/checkout/success$`), of: "Checkout" },
+  { step: "\"Plan my project\"", match: new RegExp(`${LOCALE}/projects/new$`) },
+  { step: "Project started", match: new RegExp(`${LOCALE}/projects/(?!new(?:/|$))[^/]+`), of: "\"Plan my project\"", after: "\"Plan my project\"" },
+  { step: "\"Build this for me\"", match: new RegExp(`${LOCALE}/order$`) },
+  // The request form answers on the same page, so no page open marks it.
+  { step: "Request sent", match: null, of: "\"Build this for me\"", why: "the form confirms on the same page" },
+];
+
+/**
+ * How many visits reached each step, from real page opens only. With no real
+ * opens to count, every row says "not measured" rather than a number that
+ * would include background loading.
+ */
+export function whereTheyStop(opens: AccessEntry[]): Table {
+  const visits = new Map<string, AccessEntry[]>();
+  for (const e of opens) {
+    if (!e.v) continue;
+    const key = `${new Date(e.t).toISOString().slice(0, 10)}|${e.v}`;
+    const list = visits.get(key) ?? [];
+    list.push(e);
+    visits.set(key, list);
+  }
+  const firstAt = (list: AccessEntry[], re: RegExp): number | null => {
+    let at: number | null = null;
+    for (const e of list) if (re.test(e.p) && (at === null || e.t < at)) at = e.t;
+    return at;
+  };
+  const reached = new Map<string, number>();
+  for (const row of FUNNEL) {
+    if (!row.match) continue;
+    const before = row.after ? FUNNEL.find((f) => f.step === row.after)?.match : null;
+    let n = 0;
+    for (const list of visits.values()) {
+      const at = firstAt(list, row.match);
+      if (at === null) continue;
+      if (before) {
+        const earlier = firstAt(list, before);
+        if (earlier === null || earlier > at) continue;
+      }
+      n += 1;
+    }
+    reached.set(row.step, n);
+  }
+  const measured = opens.length > 0;
+  return {
+    title: "Where people stop",
+    columns: ["Step", "Visits", "Of the step before"],
+    rows: FUNNEL.map((row) => {
+      const n = reached.get(row.step);
+      if (!measured || n === undefined) return [row.step, NOT_MEASURED, row.why && measured ? row.why : "—"];
+      const whole = row.of ? reached.get(row.of) : undefined;
+      return [row.step, int(n), whole ? pct(n, whole) : "—"];
+    }),
+    align: ["l", "r", "r"],
+  };
 }
 
 // Anything on the public internet is swept all day by scanners asking for files
@@ -110,6 +253,9 @@ export function parseAccessLog(text: string): AccessEntry[] {
         b: raw.b === 1 ? 1 : 0,
         c: typeof raw.c === "string" ? raw.c : "",
         r: typeof raw.r === "string" ? raw.r : "",
+        // Absent on every line written before 2026-12, which is how an old
+        // line is recognised: it reads exactly as it always did.
+        ...(raw.o === 1 ? { o: 1 as const } : raw.f === 1 ? { f: 1 as const } : raw.n === 1 ? { n: 1 as const } : {}),
       });
     } catch {
       // A half-written last line is normal: the server appends as it serves.
@@ -124,8 +270,16 @@ export function buildTraffic(input: TrafficInput): Section {
   const from = now - days * 86_400_000;
   const half = now - (days / 2) * 86_400_000;
 
-  const all = input.entries.filter((e) => e.t >= from);
-  const views = all.filter(isPageView);
+  const inWindow = input.entries.filter((e) => e.t >= from);
+  // A "page shown" report is not a request the server answered: it is kept out
+  // of everything about answers, errors, speed and crawlers.
+  const all = inWindow.filter((e) => !e.o);
+  const { views, exactFrom } = countedViews(inWindow);
+  const opens = views.filter((e) => e.o === 1);
+  const inexact = views.length - opens.length;
+  // Pages the server actually sent to a person: what speed is measured on.
+  const served = all.filter((e) => isPageView(e) && !e.f);
+  const { exactSince, caveat, titled } = howMeasured(exactFrom, inexact);
   const bots = all.filter((e) => e.b === 1);
 
   // Unique visitors can only be counted inside a day (the hash salt changes at
@@ -151,9 +305,9 @@ export function buildTraffic(input: TrafficInput): Section {
   const missing = all.filter((e) => e.s === 404);
   const probes = missing.filter((e) => isProbe(e.p));
   const notFound = missing.filter((e) => !isProbe(e.p));
-  const slow = views.filter((e) => e.d > 1000);
+  const slow = served.filter((e) => e.d > 1000);
 
-  const durations = views.map((e) => e.d).filter((d) => d > 0).sort((a, b) => a - b);
+  const durations = served.map((e) => e.d).filter((d) => d > 0).sort((a, b) => a - b);
   const median = durations.length ? durations[Math.floor(durations.length / 2)] : null;
 
   // One visit = one visitor key on one day; the first page they opened is the
@@ -183,18 +337,20 @@ export function buildTraffic(input: TrafficInput): Section {
       value: int(views.length),
       delta: delta(recentViews, earlierViews),
       tone: toneUp(recentViews, earlierViews),
-      hint: `last ${Math.min(days, input.daysOnFile)} days on file`,
+      hint: `last ${Math.min(days, input.daysOnFile)} days on file; ${caveat}`,
     },
-    { label: "Visitors", value: int(visitorDays), hint: "counted fresh each day" },
+    { label: "Visitors", value: int(visitorDays), hint: `counted fresh each day; ${caveat}` },
     { label: "Visits", value: int(visits.length), hint: "one visitor, one day" },
     {
       label: "Pages a visit",
       value: visits.length ? (Math.round((views.length / visits.length) * 10) / 10).toFixed(1) : "—",
+      hint: caveat,
     },
     {
       label: "Left after one page",
       value: visits.length ? pct(bounced, visits.length) : "—",
       tone: visits.length && bounced / visits.length > 0.7 ? ("warn" as const) : ("flat" as const),
+      hint: caveat,
     },
     { label: "Crawlers", value: int(bots.length), hint: "requests, not people" },
     {
@@ -216,7 +372,27 @@ export function buildTraffic(input: TrafficInput): Section {
     },
   ];
 
+  // One row per day that has anything, newest first, saying how it was counted.
+  const dayOf = (e: AccessEntry) => new Date(e.t).toISOString().slice(0, 10);
+  const howCounted: Table = {
+    title: "How each day was counted",
+    columns: ["Day", "Page views", "Visitors", "Counted as"],
+    rows: lastDays(days, now)
+      .reverse()
+      .map((key) => {
+        const dayAll = inWindow.filter((e) => dayOf(e) === key);
+        const dayViews = views.filter((e) => dayOf(e) === key);
+        return { key, dayAll, dayViews };
+      })
+      .filter((d) => d.dayAll.length)
+      .map((d) => [d.key, int(d.dayViews.length), int(perDay.get(d.key)?.size ?? 0), measuredHow(d.dayAll, d.dayViews)]),
+    align: ["l", "r", "r", "l"],
+    empty: "Nothing in the log yet.",
+  };
+
   const tables: Table[] = [
+    whereTheyStop(opens),
+    howCounted,
     {
       title: "Most opened pages",
       columns: ["Route", "Views", "Visitors"],
@@ -227,14 +403,14 @@ export function buildTraffic(input: TrafficInput): Section {
       empty: "Nothing in the log yet.",
     },
     {
-      title: "Where they arrive",
+      title: titled("Where they arrive"),
       columns: ["Landing page", "Visits"],
       rows: landing.map(([path, n]) => [path, int(n)]),
       align: ["l", "r"],
       empty: "Nothing in the log yet.",
     },
     {
-      title: "Where they leave",
+      title: titled("Where they leave"),
       columns: ["Last page", "Visits"],
       rows: exits.map(([path, n]) => [path, int(n)]),
       align: ["l", "r"],
@@ -243,7 +419,9 @@ export function buildTraffic(input: TrafficInput): Section {
     {
       title: "Who sent them",
       columns: ["Referrer", "Views"],
-      rows: tally(views, (e) => e.r || "direct")
+      // The referrer travels with the page the server sent, not with the
+      // browser's "page shown" report (which is sent without one).
+      rows: tally(served, (e) => e.r || "direct")
         .slice(0, 12)
         .map(([host, n]) => [host, int(n)]),
       align: ["l", "r"],
@@ -254,7 +432,7 @@ export function buildTraffic(input: TrafficInput): Section {
     {
       title: "Slowest routes",
       columns: ["Route", "Median ms", "Views"],
-      rows: medianByRoute(views).slice(0, 12).map((r) => [r.path, int(r.median), int(r.count)]),
+      rows: medianByRoute(served).slice(0, 12).map((r) => [r.path, int(r.median), int(r.count)]),
       align: ["l", "r", "r"],
       empty: "Nothing in the log yet.",
     },
@@ -278,6 +456,8 @@ export function buildTraffic(input: TrafficInput): Section {
     bots: bots.length,
     visits: visits.length,
     bounced,
+    exactSince,
+    inexact,
   });
 
   return {
@@ -287,9 +467,9 @@ export function buildTraffic(input: TrafficInput): Section {
     blurb: "Who reaches the site, which pages they open, what the server answered.",
     tiles,
     series: [
-      { title: "Page views a day", kind: "bar", points: daily(views.map((e) => ({ at: new Date(e.t).toISOString() })), days, now) },
+      { title: titled("Page views a day"), kind: "bar", points: daily(views.map((e) => ({ at: new Date(e.t).toISOString() })), days, now) },
       {
-        title: "Visitors a day",
+        title: titled("Visitors a day"),
         kind: "line",
         points: lastDays(days, now).map((key) => ({ x: key, y: perDay.get(key)?.size ?? 0 })),
       },
@@ -329,10 +509,20 @@ function trafficNotes(n: {
   bots: number;
   visits: number;
   bounced: number;
+  exactSince: string | null;
+  inexact: number;
 }): string[] {
   if (!n.requests) return ["The access log is empty. It starts filling the moment the site serves its next request."];
   const notes: string[] = [];
   if (n.daysOnFile < n.days) notes.push(`The log covers ${n.daysOnFile} day${n.daysOnFile === 1 ? "" : "s"} so far, not the full ${n.days}.`);
+  if (n.exactSince === null)
+    notes.push(
+      "Page views, visitors, pages a visit and \"left after one page\" include pages the site loaded in the background before anyone clicked. Read them as upper limits, not exact counts.",
+    );
+  else if (n.inexact)
+    notes.push(
+      `Real page opens are counted from ${n.exactSince}. The days before it include background loading, so they are upper limits and cannot be compared with the days after.`,
+    );
   if (n.errors) notes.push(`${n.errors} request${n.errors === 1 ? "" : "s"} ended in a server error.`);
   if (n.notFound) notes.push(`${n.notFound} request${n.notFound === 1 ? "" : "s"} hit a page that does not exist.`);
   if (n.probes)

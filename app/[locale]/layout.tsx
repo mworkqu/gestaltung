@@ -9,6 +9,7 @@ import { siteDefaults } from "@/lib/seo";
 import { pickMessages } from "@/lib/i18n/pick-messages";
 import { BASE_MESSAGES } from "@/lib/i18n/scopes";
 import { Header } from "@/components/header";
+import { PageOpened } from "@/components/page-opened";
 import { HeaderGate } from "@/components/header-gate";
 import { TrustBlock } from "@/components/trust-block";
 import { TrustGate } from "@/components/trust-gate";
@@ -141,6 +142,8 @@ export default async function LocaleLayout({
         */}
         <link rel="preconnect" href="https://cdn.shopify.com" crossOrigin="" />
         <link rel="dns-prefetch" href="https://cdn.shopify.com" />
+        {/* Tells our own access log a page was really shown (no cookie, no personal data). */}
+        <PageOpened />
         <NextIntlClientProvider locale={locale} messages={messages}>
           <ContactPhoneProvider phone={phone}>
           <AuthProvider>
