@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { CheckCircle2, Loader2, Star } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -27,19 +27,56 @@ const MAX_LENGTH: Partial<Record<FeedbackKey, number>> = {
 
 type Answers = Partial<Record<FeedbackKey, string>>;
 
+/** The Feedback messages of both languages (owner: one page, Arabic and English together). */
+export type FeedbackCopy = { ar: Record<string, string>; en: Record<string, string> };
+
+// Arabic first, English under it. The inner spans carry the direction so each
+// line reads correctly but still lines up on the page's own start side.
+export function Bilingual({
+  ar,
+  en,
+  arMark,
+  enMark,
+  enClassName,
+}: {
+  ar: string;
+  en: string;
+  arMark?: React.ReactNode;
+  enMark?: React.ReactNode;
+  enClassName?: string;
+}) {
+  return (
+    <>
+      <span className="block">
+        <span dir="rtl" lang="ar">
+          {ar}
+        </span>
+        {arMark}
+      </span>
+      <span className={cn("block", enClassName)}>
+        <span dir="ltr" lang="en">
+          {en}
+        </span>
+        {enMark}
+      </span>
+    </>
+  );
+}
+
 // The customer survey. Answers go to /api/feedback, which stores them in the
-// owner's Google Form (lib/feedback/form.ts holds the questions).
-export function FeedbackForm({ turnstileEnabled = false }: { turnstileEnabled?: boolean }) {
-  const t = useTranslations("Feedback");
+// owner's Google Form (lib/feedback/form.ts holds the questions). Every text is
+// shown in Arabic and English at once, whatever the site language is, so the
+// strings come in as a prop instead of through useTranslations.
+export function FeedbackForm({ copy, turnstileEnabled = false }: { copy: FeedbackCopy; turnstileEnabled?: boolean }) {
   const tCheck = useTranslations("Turnstile");
-  const isRtl = useLocale() === "ar";
   const [answers, setAnswers] = useState<Answers>({});
   const [missing, setMissing] = useState<ReadonlySet<FeedbackKey>>(new Set());
   const [captcha, setCaptcha] = useState<string | null>(null);
   const [captchaReset, setCaptchaReset] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // A Feedback message key (shown in both languages) or a ready Turnstile text.
+  const [error, setError] = useState<{ key: string } | { text: string } | null>(null);
   const doneRef = useRef<HTMLDivElement>(null);
 
   // The long form collapses into the short thank-you box, which would leave
@@ -48,8 +85,8 @@ export function FeedbackForm({ turnstileEnabled = false }: { turnstileEnabled?: 
     if (submitted) doneRef.current?.scrollIntoView({ block: "center" });
   }, [submitted]);
 
-  // English gets the monospace / uppercase Swiss treatment; Arabic stays clean.
-  const mono = (extra = "") => cn(isRtl ? "font-sans" : "font-mono uppercase tracking-[0.18em]", extra);
+  const both = (key: string) => ({ ar: copy.ar[key] ?? "", en: copy.en[key] ?? "" });
+  const subClass = "text-xs font-normal text-mutedtext";
 
   function setAnswer(key: FeedbackKey, value: string) {
     setAnswers((a) => ({ ...a, [key]: value }));
@@ -71,12 +108,12 @@ export function FeedbackForm({ turnstileEnabled = false }: { turnstileEnabled?: 
     );
     if (unanswered.length > 0) {
       setMissing(new Set(unanswered));
-      setError(t("errorMissing"));
+      setError({ key: "errorMissing" });
       document.getElementById(`feedback-${unanswered[0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     if (turnstileActive(turnstileEnabled) && !captcha) {
-      setError(tCheck("required"));
+      setError({ text: tCheck("required") });
       return;
     }
 
@@ -92,13 +129,13 @@ export function FeedbackForm({ turnstileEnabled = false }: { turnstileEnabled?: 
         }),
       });
       if (res.status === 403) {
-        setError(tCheck("captchaFailed"));
+        setError({ text: tCheck("captchaFailed") });
         return;
       }
       if (!res.ok) throw new Error("bad status");
       setSubmitted(true);
     } catch {
-      setError(t("errorSubmit"));
+      setError({ key: "errorSubmit" });
     } finally {
       setLoading(false);
       // The token is single-use: get a fresh one for any next attempt.
@@ -112,9 +149,13 @@ export function FeedbackForm({ turnstileEnabled = false }: { turnstileEnabled?: 
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cobalt shadow-neu-sm">
           <CheckCircle2 className="h-6 w-6 text-white" strokeWidth={1.5} />
         </span>
-        <div className="space-y-1">
-          <p className="text-base font-bold text-heading">{t("successTitle")}</p>
-          <p className="text-sm leading-relaxed text-body">{t("successBody")}</p>
+        <div className="space-y-2">
+          <p className="text-base font-bold text-heading">
+            <Bilingual {...both("successTitle")} />
+          </p>
+          <p className="text-sm leading-relaxed text-body">
+            <Bilingual {...both("successBody")} />
+          </p>
         </div>
       </div>
     );
@@ -128,16 +169,20 @@ export function FeedbackForm({ turnstileEnabled = false }: { turnstileEnabled?: 
         const id = `feedback-${q.key}`;
         const isMissing = missing.has(q.key);
         const label = (
-          <>
-            {t(`q_${q.key}`)}
-            {q.required ? (
-              <span aria-hidden className="ms-1 text-cobalt">
-                *
-              </span>
-            ) : (
-              <span className="ms-2 font-normal text-faint">{t("optional")}</span>
-            )}
-          </>
+          <Bilingual
+            {...both(`q_${q.key}`)}
+            enClassName={cn(subClass, "mt-0.5")}
+            arMark={
+              q.required ? (
+                <span aria-hidden className="ms-1 text-cobalt">
+                  *
+                </span>
+              ) : (
+                <span className="ms-2 font-normal text-faint">{copy.ar.optional}</span>
+              )
+            }
+            enMark={q.required ? null : <span className="ms-2 text-faint">{copy.en.optional}</span>}
+          />
         );
         const labelClass = cn("block text-sm font-semibold", isMissing ? "text-destructive" : "text-heading");
 
@@ -145,6 +190,7 @@ export function FeedbackForm({ turnstileEnabled = false }: { turnstileEnabled?: 
           const shared = {
             id,
             name: q.key,
+            dir: "auto",
             value: answers[q.key] ?? "",
             maxLength: MAX_LENGTH[q.key],
             "aria-required": q.required,
@@ -182,7 +228,7 @@ export function FeedbackForm({ turnstileEnabled = false }: { turnstileEnabled?: 
                       checked={rating === n}
                       onChange={() => setAnswer(q.key, String(n))}
                       className="sr-only"
-                      aria-label={t("ratingAria", { n })}
+                      aria-label={`${copy.ar.ratingAria ?? ""} / ${copy.en.ratingAria ?? ""}`.replaceAll("{n}", String(n))}
                     />
                     <Star
                       aria-hidden
@@ -192,7 +238,9 @@ export function FeedbackForm({ turnstileEnabled = false }: { turnstileEnabled?: 
                   </label>
                 ))}
               </div>
-              <p className={mono("text-[10px] text-mutedtext")}>{rating ? t(`rating_${rating}`) : t("ratingHint")}</p>
+              <p className="text-xs text-mutedtext">
+                <Bilingual {...both(rating ? `rating_${rating}` : "ratingHint")} />
+              </p>
             </fieldset>
           );
         }
@@ -211,8 +259,8 @@ export function FeedbackForm({ turnstileEnabled = false }: { turnstileEnabled?: 
                     onChange={() => setAnswer(q.key, o.id)}
                     className="peer sr-only"
                   />
-                  <span className="inline-flex min-h-11 items-center rounded-full bg-panel px-4 text-sm text-body shadow-neu-sm transition hover:text-cobalt peer-checked:bg-cobalt peer-checked:font-semibold peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-cobalt/60 peer-focus-visible:ring-offset-2">
-                    {t(`opt_${q.key}_${o.id}`)}
+                  <span className="group flex min-h-14 flex-col items-center justify-center rounded-2xl bg-panel px-4 py-2 text-center text-sm text-body shadow-neu-sm transition hover:text-cobalt peer-checked:bg-cobalt peer-checked:font-semibold peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-cobalt/60 peer-focus-visible:ring-offset-2">
+                    <Bilingual {...both(`opt_${q.key}_${o.id}`)} enClassName="text-xs font-normal opacity-75" />
                   </span>
                 </label>
               ))}
@@ -225,13 +273,15 @@ export function FeedbackForm({ turnstileEnabled = false }: { turnstileEnabled?: 
 
       {error && (
         <p role="alert" className="text-sm font-medium text-destructive">
-          {error}
+          {"key" in error ? <Bilingual {...both(error.key)} /> : error.text}
         </p>
       )}
 
-      <Button type="submit" size="lg" disabled={loading} className="w-full rounded-full sm:w-auto sm:px-8">
+      <Button type="submit" size="lg" disabled={loading} className="h-auto min-h-12 w-full rounded-full py-2 sm:w-auto sm:px-8">
         {loading && <Loader2 className="animate-spin" />}
-        {t("submit")}
+        <span className="flex flex-col items-center leading-tight">
+          <Bilingual {...both("submit")} enClassName="text-xs font-normal opacity-80" />
+        </span>
       </Button>
     </form>
   );

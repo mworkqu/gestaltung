@@ -110,8 +110,9 @@ export const MESSAGE_SCOPES = {
   checkoutSuccess: ["Checkout", "Delivery", "PayMethods"],
   // Contact also carries the "Book a meeting with our engineer" booking card.
   contact: ["Contact", "Phone", "Turnstile", "Meetings"],
-  // /feedback: the customer survey (components/feedback-form.tsx).
-  feedback: ["Feedback", "Turnstile"],
+  // /feedback: the customer survey (components/feedback-form.tsx). Its own
+  // texts arrive as a prop in both languages, so only Turnstile is needed here.
+  feedback: ["Turnstile"],
   designQuote: ["DesignQuote", "Phone", "Turnstile"],
   // /order: the "Order a project" form (components/project-request-form.tsx).
   projectRequest: ["ProjectRequest", "Phone", "Turnstile"],
