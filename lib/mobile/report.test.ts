@@ -544,6 +544,37 @@ describe("real page opens", () => {
     expect(countedViews([line({ o: 1, b: 1 })]).views).toHaveLength(0);
   });
 
+  // The walker seen on 2026-12-04: about 20 pages, one second apart, every time.
+  const WALK = ["/en/design", "/en/sign-in", "/en/projects/new", "/en/store/cart", "/en", "/en/privacy", "/en/trust", "/en/about", "/en/warranty", "/en/how-it-works", "/en/students", "/en/schools"];
+
+  it("leaves out a visit whose page opens come at a robot's pace", () => {
+    const section = build([
+      ...WALK.map((p, i) => line({ t: T + i * 1000, p, v: "bot", o: 1, s: 204 })),
+      // A person, the same morning: three pages, read for a while each.
+      line({ t: T - 50, v: "person" }),
+      line({ t: T, v: "person", o: 1, s: 204 }),
+      line({ t: T + 40_000, p: "/en/store", v: "person", o: 1, s: 204 }),
+      line({ t: T + 95_000, p: "/en/store/VLT-1", v: "person", o: 1, s: 204 }),
+    ]);
+    expect(tile(section, "Visitors")?.value).toBe("1");
+    expect(tile(section, "Page views")?.value).toBe("3");
+    expect(section.notes.some((n) => n.includes("1 visit opened 10 or more pages") && n.includes("left out"))).toBe(true);
+    expect(section.tables.find((t) => t.title === "Where people stop")?.rows[3]).toEqual(["Cart", "0", "—"]);
+  });
+
+  it("keeps a person who opens many pages at a reading pace", () => {
+    const { views, automated } = countedViews(WALK.map((p, i) => line({ t: T + i * 20_000, p, o: 1, s: 204 })));
+    expect(automated).toBe(0);
+    expect(views).toHaveLength(WALK.length);
+  });
+
+  it("never judges the pace on a day counted the old way", () => {
+    // Old lines: a person's background loads arrive just as fast as a robot's clicks.
+    const old = WALK.map((p, i) => line({ t: T + i * 300, p }));
+    expect(countedViews(old)).toMatchObject({ automated: 0 });
+    expect(countedViews(old).views).toHaveLength(WALK.length);
+  });
+
   it("still reads a line written before the change, and labels its day as an upper limit", () => {
     const old = '{"t":1796108400000,"p":"/en/store","s":200,"d":31,"v":"abc123","b":0,"c":"QA","r":"google.com"}';
     const [entry] = parseAccessLog(old);

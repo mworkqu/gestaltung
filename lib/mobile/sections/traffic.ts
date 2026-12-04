@@ -98,18 +98,55 @@ function isRealOpen(entry: AccessEntry): boolean {
  * is never one, and a click answered from memory still is). Before it, the old
  * rule: every page request, minus the ones marked as background loads.
  */
-export function countedViews(entries: AccessEntry[]): { views: AccessEntry[]; exactFrom: number | null } {
+export function countedViews(entries: AccessEntry[]): { views: AccessEntry[]; exactFrom: number | null; automated: number } {
   let exactFrom: number | null = null;
   for (const e of entries) if (e.o === 1 && (exactFrom === null || e.t < exactFrom)) exactFrom = e.t;
   // The very first report follows its own page load by a moment; without this
   // margin that one load would be counted under the old rule and again as the
   // report.
   const cut = exactFrom === null ? null : exactFrom - CHANGEOVER_MARGIN_MS;
-  const views = entries.filter((e) => (cut !== null && e.t >= cut ? isRealOpen(e) : isPageView(e) && !e.f));
-  return { views, exactFrom };
+  const counted = entries.filter((e) => (cut !== null && e.t >= cut ? isRealOpen(e) : isPageView(e) && !e.f));
+  const robots = automatedVisits(counted);
+  const views = robots.size ? counted.filter((e) => !robots.has(visitKey(e))) : counted;
+  return { views, exactFrom, automated: robots.size };
 }
 
 const CHANGEOVER_MARGIN_MS = 10_000;
+
+/** One visitor on one day: the only span a visitor key means anything over. */
+function visitKey(e: AccessEntry): string {
+  return `${new Date(e.t).toISOString().slice(0, 10)}|${e.v}`;
+}
+
+// A robot that runs a real browser reports its pages as shown, like a person.
+// What gives it away is the pace: in the log since 2026-12 some keys open about
+// 20 pages one second apart, in the same order every time (/design, /sign-in,
+// /projects/new, the cart, home, the legal pages…). Nobody reads a page in
+// under a second and a half, ten times running. Only real-open reports are
+// judged: on a day counted the old way, a person's background loads arrive just
+// as fast and would be mistaken for a robot.
+export const ROBOT_MIN_PAGES = 10;
+export const ROBOT_MEDIAN_GAP_MS = 1500;
+
+/** The visits (visitKey) whose real page opens came at a robot's pace. */
+export function automatedVisits(views: AccessEntry[]): Set<string> {
+  const times = new Map<string, number[]>();
+  for (const e of views) {
+    if (e.o !== 1 || !e.v) continue;
+    const key = visitKey(e);
+    const list = times.get(key) ?? [];
+    list.push(e.t);
+    times.set(key, list);
+  }
+  const out = new Set<string>();
+  for (const [key, list] of times) {
+    if (list.length < ROBOT_MIN_PAGES) continue;
+    const sorted = [...list].sort((a, b) => a - b);
+    const gaps = sorted.slice(1).map((t, i) => t - sorted[i]).sort((a, b) => a - b);
+    if (gaps[Math.floor(gaps.length / 2)] < ROBOT_MEDIAN_GAP_MS) out.add(key);
+  }
+  return out;
+}
 
 /** How one day's page views were arrived at, in the owner's words. */
 export const MEASURED = {
@@ -274,7 +311,7 @@ export function buildTraffic(input: TrafficInput): Section {
   // A "page shown" report is not a request the server answered: it is kept out
   // of everything about answers, errors, speed and crawlers.
   const all = inWindow.filter((e) => !e.o);
-  const { views, exactFrom } = countedViews(inWindow);
+  const { views, exactFrom, automated } = countedViews(inWindow);
   const opens = views.filter((e) => e.o === 1);
   const inexact = views.length - opens.length;
   // Pages the server actually sent to a person: what speed is measured on.
@@ -458,6 +495,7 @@ export function buildTraffic(input: TrafficInput): Section {
     bounced,
     exactSince,
     inexact,
+    automated,
   });
 
   return {
@@ -511,6 +549,7 @@ function trafficNotes(n: {
   bounced: number;
   exactSince: string | null;
   inexact: number;
+  automated: number;
 }): string[] {
   if (!n.requests) return ["The access log is empty. It starts filling the moment the site serves its next request."];
   const notes: string[] = [];
@@ -522,6 +561,10 @@ function trafficNotes(n: {
   else if (n.inexact)
     notes.push(
       `Real page opens are counted from ${n.exactSince}. The days before it include background loading, so they are upper limits and cannot be compared with the days after.`,
+    );
+  if (n.automated)
+    notes.push(
+      `${n.automated} visit${n.automated === 1 ? "" : "s"} opened ${ROBOT_MIN_PAGES} or more pages at under ${ROBOT_MEDIAN_GAP_MS / 1000} seconds a page. ${n.automated === 1 ? "It looks" : "They look"} automated and ${n.automated === 1 ? "is" : "are"} left out of page views and visitors.`,
     );
   if (n.errors) notes.push(`${n.errors} request${n.errors === 1 ? "" : "s"} ended in a server error.`);
   if (n.notFound) notes.push(`${n.notFound} request${n.notFound === 1 ? "" : "s"} hit a page that does not exist.`);
