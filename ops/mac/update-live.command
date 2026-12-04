@@ -20,6 +20,25 @@ for a in "$@"; do case "$a" in --force) FORCE=1;; --full) FULL=1;; esac; done
 say() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" "$*"; }
 die() { say "ERROR: $*"; exit 1; }
 
+# Only one update at a time. Two runs build into the same .next-build folder:
+# on 2026-12-04 two started a second apart, the first to finish moved the folder
+# away, and the other failed and rolled the source back under the new build.
+# The lock is a folder (creating one is all-or-nothing) holding the owner's pid;
+# a lock whose owner is no longer running is left over from a crash and is taken.
+LOCK="$LOGD/update-live.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  holder=$(cat "$LOCK/pid" 2>/dev/null || true)
+  if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
+    say "another update is already running (process $holder) — this one stops here and changes nothing"
+    exit 0
+  fi
+  say "found a lock left by an update that is no longer running — taking it over"
+  rm -rf "$LOCK"
+  mkdir "$LOCK" || die "could not take the update lock at $LOCK"
+fi
+echo $$ > "$LOCK/pid"
+trap 'rm -rf "$LOCK"' EXIT
+
 say "== update-live starting =="
 [ -d "$LIVE" ] || die "$LIVE does not exist — run 1-build-live-site.command first."
 
