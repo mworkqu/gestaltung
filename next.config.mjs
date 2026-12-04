@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import createNextIntlPlugin from "next-intl/plugin";
 
+import { guessedAddressRedirects } from "./lib/routing/guessed-addresses.mjs";
 import { securityHeaders } from "./lib/security/headers.mjs";
 
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
@@ -204,6 +205,8 @@ const nextConfig = {
         destination: "/:locale/dashboard/store/:path*",
         permanent: true,
       },
+      // /en/login, /en/register, /en/contact-us… -> our own pages.
+      ...guessedAddressRedirects(),
     ];
   },
 
