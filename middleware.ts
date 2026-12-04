@@ -5,7 +5,7 @@ import { routing } from "./i18n/routing";
 import { updateSession } from "./lib/supabase/middleware";
 import { hasSupabaseAuthCookie } from "./lib/supabase/auth-cookie";
 import { ccRoute, type CcRouteDecision } from "./lib/cad-champions/cc-routing";
-import { ccSignInHref, isCcProtected } from "./lib/cad-champions/auth/paths";
+import { ccSignInHref, isCcIndexable, isCcProtected } from "./lib/cad-champions/auth/paths";
 import { CC_LOCALE_COOKIE, parseCcPath } from "./lib/cad-champions/routes";
 import { applyCcSecurityHeaders } from "./lib/cad-champions/security-headers";
 
@@ -26,7 +26,8 @@ const handleI18nRouting = createMiddleware({ ...routing, localeCookie: false });
 // (lib/cad-champions/cc-routing.ts decides); every other path returns "none"
 // and runs through the site code below exactly as before. next-intl never sees
 // a CC path (it would redirect /cad-champions to /en/cad-champions).
-// noindex on every CC response until Prompt 12.
+// noindex on every CC response except the public pages isCcIndexable() lists
+// (landing, help, policies).
 const CC_ROBOTS = "noindex, nofollow";
 
 async function handleCc(request: NextRequest, cc: Exclude<CcRouteDecision, { kind: "none" }>): Promise<NextResponse> {
@@ -58,7 +59,7 @@ async function handleCc(request: NextRequest, cc: Exclude<CcRouteDecision, { kin
   const headers = new Headers(request.headers);
   headers.set("X-NEXT-INTL-LOCALE", cc.locale);
   const res = NextResponse.rewrite(new URL(cc.to, request.url), { request: { headers } });
-  res.headers.set("X-Robots-Tag", CC_ROBOTS);
+  if (!isCcIndexable(rest)) res.headers.set("X-Robots-Tag", CC_ROBOTS);
   // Prompt 12 Step A: CC-only security headers (lib/cad-champions/security-headers.ts);
   // only the public shared-result page may be framed.
   applyCcSecurityHeaders(res.headers, rest);

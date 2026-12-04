@@ -169,7 +169,7 @@ Full list, run order and rollback notes: `docs/MIGRATIONS.md` ("Consolidation 20
 - Own tables `cc_*` (migrations 0077-0087; 0077-0087 RUN: 0077-0086 on 2026-10-15, 0087 per the owner, no probe), own code in `lib/cad-champions`, `components/cad-champions` (own UI kit), messages in `messages/cad-champions/{en,ar}/*.json` (merged under `CC`), grader service in `grader/` (Cloud Run).
 - Docs: start at `docs/cad-champions/AGENT_BRIEF.md`; also PROMPTS, GRADER, RESULTS, TRAINING, AUTH_EMAILS, SECURITY_REVIEW, QA, DEPLOY, LAUNCH in that folder, and `docs/COMPETITION_ALIGNMENT.md` (overrides older task text).
 - Checks: `npm run test:cc` (vitest `lib/cad-champions` + Playwright `e2e/cad-champions`), `npm run i18n:check`, `npm run cc:rtl-check` (also part of `npm run lint`); CI: its checks are part of `.github/workflows/main.yml` (the old `cad-champions.yml` is gone).
-- Owner still to do: env vars (GRADER_URL/SECRET, ANTHROPIC_API_KEY, BUNNY_*, FAWRAN_*), plan prices, content placeholders, policies approval, noindex removal at launch (`docs/cad-champions/DEPLOY.md` §6).
+- Owner still to do: env vars (GRADER_URL/SECRET, ANTHROPIC_API_KEY, BUNNY_*, FAWRAN_*), plan prices, content placeholders, policies approval. Search indexing: the public pages (landing, help, policies) are indexable since 2026-12-04, everything else stays noindex (`isCcIndexable`, `docs/cad-champions/DEPLOY.md` §6).
 - sharp is installed only as the alias `sharp-admin` (never a top-level `sharp`): imported by `lib/store/load-sharp.ts` from API routes only (`next.config.mjs` SHARP_ROUTES); pages store images through `/api/admin/store-image`.
 
 ## Pointers

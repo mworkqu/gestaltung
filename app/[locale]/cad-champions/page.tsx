@@ -53,7 +53,7 @@ import { visibleFaq } from "@/lib/cad-champions/landing/faq";
 import { buildLandingJsonLd, serializeJsonLd } from "@/lib/cad-champions/landing/json-ld";
 import { moduleText, skillAreaText, totalHours } from "@/lib/cad-champions/landing/seed";
 import { Ltr } from "@/lib/cad-champions/ltr";
-import { ccAlternates } from "@/lib/cad-champions/metadata";
+import { CC_INDEXABLE_ROBOTS, ccAlternates } from "@/lib/cad-champions/metadata";
 import { ccPath, isCcLocale } from "@/lib/cad-champions/routes";
 import { buildWhatsAppUrl, getCcContact } from "@/lib/cad-champions/site-contact";
 import { SITE_URL } from "@/lib/seo";
@@ -62,7 +62,8 @@ import { cn } from "@/lib/utils";
 // /cad-champions/{en,ar}: the public landing page (Prompt 3). Twelve sections
 // in the plan's order; all copy in messages/cad-champions/{en,ar}/landing.json.
 // Skill areas + competition modules come from the DB with a seed fallback
-// (lib/cad-champions/landing/data.ts). The layout keeps every CC route noindex.
+// (lib/cad-champions/landing/data.ts). The layout keeps CC routes noindex; this
+// page is one of the public ones that opt back in (isCcIndexable).
 
 type Params = { params: Promise<{ locale: string }> };
 
@@ -77,6 +78,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return {
     title: { absolute: title },
     description,
+    robots: CC_INDEXABLE_ROBOTS,
     alternates: ccAlternates(locale, "/"),
     openGraph: {
       type: "website",

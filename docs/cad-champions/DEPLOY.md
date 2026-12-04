@@ -218,7 +218,9 @@ After deploy, in a private window:
 6. `https://gestaltung360.com/robots.txt` and `/sitemap.xml` load. Today they list no CC pages (see 6).
 7. Run the smoke test on your phone (LAUNCH.md).
 
-## 6. Removing noindex at launch (owner decides; not done)
+## 6. Removing noindex at launch (DONE 2026-12-04, owner decision)
+
+Done: the landing page, `/help` (index and articles), `/privacy`, `/terms` and `/refunds` are indexable; every other CC page stays noindex. One function decides, `isCcIndexable()` in `lib/cad-champions/auth/paths.ts`: the middleware leaves `X-Robots-Tag` off those pages, `ccPageMetadata()` and the landing page set `index, follow` over the layout's noindex, and `ccSitemapEntries()` (`lib/cad-champions/metadata.ts`) adds the five fixed pages per locale to `/sitemap.xml`. To make another public page indexable, add its prefix to `CC_INDEXABLE_PREFIXES`. The text below is the original plan, kept for the reasoning.
 
 CC pages are noindex in two places. Both must change for Google to index public pages. Do not make private pages indexable.
 

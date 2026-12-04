@@ -8,6 +8,7 @@ import {
   ccNextOrNull,
   ccSignInHref,
   ccSignUpHref,
+  isCcIndexable,
   isCcProtected,
   isCcStaffPath,
   safeCcNext,
@@ -32,6 +33,19 @@ describe("isCcProtected", () => {
     expect(isCcStaffPath("/admin/users")).toBe(true);
     expect(isCcStaffPath("/administrator")).toBe(false);
     expect(isCcStaffPath("/dashboard")).toBe(false);
+  });
+});
+
+describe("isCcIndexable", () => {
+  it("lets search engines index the landing, help and the policies", () => {
+    for (const p of ["/", "", "/help", "/help/refunds", "/help/", "/privacy", "/terms", "/refunds", "/help?q=step"]) {
+      expect(isCcIndexable(p)).toBe(true);
+    }
+  });
+  it("keeps every signed-in, auth and one-off page out", () => {
+    for (const p of [...CC_PROTECTED_PREFIXES, "/dashboard/x", "/sign-in", "/sign-up", "/check-email", "/forgot-password", "/reset-password", "/auth/continue", "/verify/abc", "/results/share/tok", "/helpdesk", "/dev/ui", "/e2e-fixtures/x"]) {
+      expect(isCcIndexable(p)).toBe(false);
+    }
   });
 });
 

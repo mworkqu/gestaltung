@@ -67,6 +67,19 @@ export function isCcProtected(rest: string): boolean {
   return matches(rest, CC_PROTECTED_PREFIXES);
 }
 
+/**
+ * Public pages search engines may index (owner decision 2026-12-04): the
+ * landing page, help (index and articles) and the three policies. Every other
+ * CC page stays noindex — both the X-Robots-Tag header (middleware.ts) and the
+ * robots meta tag (lib/cad-champions/metadata.ts) ask this one function.
+ */
+export const CC_INDEXABLE_PREFIXES = ["/help", "/privacy", "/terms", "/refunds"] as const;
+
+/** True when the page (rest of a CC path, e.g. "/help/refunds") may be indexed. */
+export function isCcIndexable(rest: string): boolean {
+  return cleanRest(rest) === "/" || matches(rest, CC_INDEXABLE_PREFIXES);
+}
+
 /** True when the page needs the instructor or admin role. */
 export function isCcStaffPath(rest: string): boolean {
   return matches(rest, CC_STAFF_PREFIXES);

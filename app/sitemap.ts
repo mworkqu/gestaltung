@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 import { listCaseStudies } from "@/lib/case-studies";
 import { getSitemapProducts } from "@/lib/store/public-catalog";
+import { ccSitemapEntries } from "@/lib/cad-champions/metadata";
 import { sitemapEntries } from "@/lib/seo";
 
 // Rebuilt at most daily (consolidation 2.3; was hourly). The product list is a
@@ -18,5 +19,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const products = await getSitemapProducts();
   // Case studies are listed only once at least one story is published.
   const caseStudySlugs = listCaseStudies({ publishedOnly: true }).map((c) => c.slug);
-  return sitemapEntries(products, undefined, caseStudySlugs);
+  // Plus CAD Champions' public pages (landing, help, policies).
+  return [...sitemapEntries(products, undefined, caseStudySlugs), ...ccSitemapEntries()];
 }
