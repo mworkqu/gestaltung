@@ -19,6 +19,7 @@ import { DashboardFooter } from "@/components/dashboard-footer";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { GuestClaimNotice } from "@/components/auth/guest-claim-notice";
 import { CookieNotice } from "@/components/cookie-notice";
+import { WebVitals } from "@/components/web-vitals";
 import { CartProvider } from "@/components/parts/cart-provider";
 import { ContactPhoneProvider } from "@/components/contact-phone-provider";
 import { getContactPhone } from "@/lib/contact-phone-server";
@@ -167,6 +168,7 @@ export default async function LocaleLayout({
           </AuthProvider>
           </ContactPhoneProvider>
           <CookieNotice gaId={gaId} />
+          <WebVitals />
           {/* W1: "Try again" when moving a guest's work to the account failed. */}
           <GuestClaimNotice />
         </NextIntlClientProvider>

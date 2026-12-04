@@ -39,6 +39,8 @@ if (typeof window !== "undefined") throw new Error("lib/cad/cloud.ts is server-o
 
 export const CLOUD_BUILD_TIMEOUT_MS = 60_000;
 export const GOOGLE_CALL_TIMEOUT_MS = 10_000;
+/** The /health pre-flight budget: off Vercel an absent service must fall back in ≤ 5 s. */
+export const CLOUD_REACHABILITY_TIMEOUT_MS = 5_000;
 const TOKEN_EARLY_MS = 5 * 60_000;
 
 export const STS_URL = "https://sts.googleapis.com/v1/token";
@@ -300,6 +302,33 @@ export type BuildOpts = {
 const defaultWorker: WorkerRouter = async (target, body, timeoutMs) =>
   (await import("@/lib/worker/proxy-server")).routeViaWorker(target, body, timeoutMs);
 
+/** The pre-flight budget: CAD_CLOUD_HEALTH_TIMEOUT_MS when it is a positive number, else 5 s. */
+export function reachabilityTimeoutMs(): number {
+  const raw = Number(process.env.CAD_CLOUD_HEALTH_TIMEOUT_MS?.trim());
+  return Number.isFinite(raw) && raw > 0 ? raw : CLOUD_REACHABILITY_TIMEOUT_MS;
+}
+
+/**
+ * GET {url}/health before any token work: off Vercel the keyless token calls
+ * alone can burn 10 s each and the build another 60 s, while a service that is
+ * not there should hand the request to the browser engine within 5 s. Returns
+ * the "down" outcome when the service could not be reached, null when it could.
+ * 401/403 means a host answered and only the token is missing: that is reachable
+ * (Cloud Run IAM rejects an unauthenticated /health), so the build goes ahead.
+ */
+async function reachabilityOutcome(url: string, doFetch: typeof fetch, timeoutMs: number): Promise<BuildOutcome | null> {
+  const down = (detail: string): BuildOutcome => ({ kind: "down", reason: "unreachable", detail, engine: "cloud-run" });
+  let res: Response;
+  try {
+    res = await doFetch(`${url}/health`, { method: "GET", signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
+  } catch (e) {
+    const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+    return down(timedOut ? `health: no answer within ${timeoutMs} ms` : "health: unreachable");
+  }
+  if (res.ok || res.status === 401 || res.status === 403) return null;
+  return down(`health: HTTP ${res.status}`);
+}
+
 /** The /build request body (same for Cloud Run and the worker proxy). */
 export function buildBody(req: BuildRequest) {
   return {
@@ -365,6 +394,15 @@ export async function buildOnce(req: BuildRequest, opts: BuildOpts = {}): Promis
   if (attempt.engine === "mac") return fromWorker(attempt.outcome, timeoutMs);
 
   const doFetch = opts.fetchImpl ?? fetch;
+  // Pre-flight, inside the 5 s budget (or the caller's shorter one): an absent
+  // service becomes "down" here instead of after the token calls and the build.
+  const unreachable = await reachabilityOutcome(url, doFetch, Math.min(reachabilityTimeoutMs(), timeoutMs));
+  if (unreachable) return unreachable;
+  // Keyless off Vercel: no OIDC token means no token is possible — fail without
+  // a Google call (which would otherwise cost up to GOOGLE_CALL_TIMEOUT_MS).
+  if (cloudAuthMode() === "keyless" && !vercelOidcToken())
+    return { kind: "down", reason: "unreachable", detail: "google auth: no Vercel OIDC token", engine: "cloud-run" };
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -394,10 +432,21 @@ export async function buildOnce(req: BuildRequest, opts: BuildOpts = {}): Promis
   }
 }
 
-/** /build with one retry when the worker is down; "down" only after two misses in a row. */
+/**
+ * /build with one retry when the worker is down; "down" only after two misses in
+ * a row. A miss that already spent its whole budget is NOT retried: not_configured
+ * cannot change, and "unreachable" / "timeout" would only double the wait the
+ * browser fallback is waiting on (the 5 s pre-flight budget must stay 5 s).
+ */
+const NO_RETRY: ReadonlySet<Extract<BuildOutcome, { kind: "down" }>["reason"]> = new Set([
+  "not_configured",
+  "unreachable",
+  "timeout",
+]);
+
 export async function buildWithRetry(req: BuildRequest, opts: BuildOpts = {}): Promise<BuildOutcome> {
   const first = await buildOnce(req, opts);
-  if (first.kind === "result" || first.reason === "not_configured") return first;
+  if (first.kind === "result" || NO_RETRY.has(first.reason)) return first;
   return buildOnce(req, opts);
 }
 

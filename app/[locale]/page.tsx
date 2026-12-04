@@ -23,6 +23,7 @@ import { turnstileEnabledForPages } from "@/lib/turnstile-server";
 import { getFeaturedParts, getStoreFacets } from "@/lib/store/public-catalog";
 import { categoryLabel } from "@/lib/store/category-label";
 import { pageMetadata } from "@/lib/seo";
+import { CadChampionsSection } from "@/components/home/cad-champions-section";
 import { CadChampionsSideButton } from "@/components/home/cad-champions-side-button";
 import { VIDEOS, homeVideoSlug, videoBase, videoJsonLd } from "@/lib/videos";
 import { cn } from "@/lib/utils";
@@ -310,6 +311,9 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
             <ArrowRight className={arrow} />
           </Link>
         </section>
+
+        {/* 8b. CAD Champions in the scroll, not only as the floating tab. */}
+        <CadChampionsSection locale={locale} />
 
         {/* 9. Callback form. */}
         <HomeCallback turnstileEnabled={turnstileEnabled} />

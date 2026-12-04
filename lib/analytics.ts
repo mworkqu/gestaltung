@@ -44,7 +44,14 @@ export type AnalyticsEvents = {
   // does not know which chat it came from.
   handoff_opened: Record<string, never>;
   handoff_claimed: { source: "claude" | "chatgpt" | "other" | "plugin" };
+  // Core Web Vitals measured in a real visitor's browser (components/web-vitals.tsx).
+  // `value` is whole milliseconds, except CLS which is the ratio x1000 so GA4
+  // can chart it as an integer. `rating` is the browser's own good/poor band.
+  web_vitals: { metric: WebVitalMetric; value: number; rating: "good" | "needs-improvement" | "poor" };
 };
+
+/** The Core Web Vitals we report. Others the browser emits are ignored. */
+export type WebVitalMetric = "LCP" | "INP" | "CLS" | "FCP" | "TTFB";
 
 export type AnalyticsEvent = keyof AnalyticsEvents;
 
