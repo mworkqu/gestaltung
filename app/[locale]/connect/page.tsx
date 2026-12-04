@@ -5,6 +5,7 @@ import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { AddToClaude } from "@/components/connect/add-to-claude";
 import { AssistantPicker } from "@/components/connect/assistant-picker";
+import { FirstChat } from "@/components/connect/first-chat";
 import { BlueprintDecor, V2_TITLE } from "@/components/marketing/v2";
 import { MessagesScope } from "@/components/i18n/messages-scope";
 import { getContactPhone } from "@/lib/contact-phone-server";
@@ -121,6 +122,17 @@ export default async function ConnectPage({ params }: { params: Promise<{ locale
           </div>
           <AddToClaude />
           <AssistantPicker mcpUrl={MCP_URL} />
+        </section>
+
+        {/* Adding it is half the job; this is the other half. Deliberately
+            before "what it can do": that section is a list of abilities, this
+            one is the conversation a first-time visitor actually has. */}
+        <section className="neu animate-fade-up space-y-6 card-pad">
+          <div className="space-y-2">
+            <h2 className="title-section">{t("firstHeading")}</h2>
+            <p className="max-w-3xl text-sm leading-relaxed text-body">{t("firstIntro")}</p>
+          </div>
+          <FirstChat />
         </section>
 
         {/* What it can do once connected */}

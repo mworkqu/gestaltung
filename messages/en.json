@@ -5941,6 +5941,25 @@
     "addOther": "ChatGPT, Gemini, or step by step",
     "addConfirmNote": "Claude asks you to confirm, and says the details arrived from a link. That is its own safety check, and it is expected.",
     "addFallback": "It can be set up by hand in a few short steps.",
-    "addManual": "See the steps"
+    "addManual": "See the steps",
+    "firstHeading": "Your first chat, step by step",
+    "firstIntro": "The connector is in place. This is what the conversation itself looks like — you type in plain words, it does the rest.",
+    "firstStep1Title": "Open a new chat",
+    "firstStep1Copy": "Nothing to upload, no drawing needed. An empty chat is the right place to start.",
+    "firstStep2Title": "Say what you want to make",
+    "firstStep2Copy": "One sentence in your own words is enough. Copy one of the examples below if it is easier.",
+    "firstStep3Title": "Answer its questions",
+    "firstStep3Copy": "It asks what the thing must do, where it will be used and roughly how big. “I am not sure” is a fine answer.",
+    "firstStep4Title": "Look at what it shows you",
+    "firstStep4Copy": "The parts it chose, the total in QAR, and a picture of the case. Ask it to change anything you do not like.",
+    "firstStep5Title": "Tell it to send the project",
+    "firstStep5Copy": "Nothing reaches us until you say so. Then our engineer reads your file and comes back with the method and the price.",
+    "tryLabel": "Not sure what to type? Copy one of these",
+    "try1": "I want a small box that counts how many people walk past my shop door.",
+    "try2": "Make me a desk lamp that switches on by itself when the room gets dark.",
+    "try3": "I need a kitchen timer with one button that beeps when the time is up.",
+    "tryHint": "These are only starting points. Anything you can describe in a sentence works.",
+    "stuckTitle": "If it answers without using us",
+    "stuckCopy": "Some chats reply from their own knowledge and forget the connector. Say “use the Gestaltung360 tools” and it will pick them up. If it still does not, message us and we will sort it out."
   }
 }
