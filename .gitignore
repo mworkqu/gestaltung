@@ -5,6 +5,11 @@
 
 # next.js
 /.next/
+# Self-hosted deploy: builds into .next-build, swaps it in, keeps the
+# previous build as .next.old (and a failed one as .next-failed).
+/.next-build/
+/.next.old/
+/.next-failed/
 /out/
 
 # production

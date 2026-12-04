@@ -12,6 +12,11 @@ const config = [
   {
     ignores: [
       ".next/**",
+      // The self-hosted deploy builds into .next-build, then swaps it in and
+      // keeps the previous build as .next.old (ops update-live.command).
+      ".next-build/**",
+      ".next.old/**",
+      ".next-failed/**",
       "node_modules/**",
       "out/**",
       "build/**",
