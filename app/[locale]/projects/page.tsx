@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { AddToClaude } from "@/components/connect/add-to-claude";
 import { ProjectList } from "@/components/projects/project-list";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -84,6 +85,10 @@ export default async function ProjectsPage({
           </Link>
         </Button>
       </header>
+
+      {/* Offered where someone is about to start: designing in their own
+          assistant is an alternative to the Studio, not a step inside it. */}
+      <AddToClaude compact />
 
       <ProjectList previews={previews} previewAlt={tp("alt")} facts={facts} />
     </div>

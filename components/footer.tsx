@@ -27,6 +27,7 @@ export async function Footer() {
 
   const infoLinks = [
     { href: "/how-it-works", label: tNav("howItWorks") },
+    { href: "/connect", label: t("connect") },
     { href: "/about", label: tNav("about") },
     { href: "/students", label: t("students") },
     { href: "/schools", label: t("schools") },

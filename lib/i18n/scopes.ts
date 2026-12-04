@@ -109,6 +109,8 @@ export const MESSAGE_SCOPES = {
   checkout: ["Checkout", "Credits", "Delivery", "Parts", "PayMethods", "Phone"],
   checkoutSuccess: ["Checkout", "Delivery", "PayMethods"],
   // Contact also carries the "Book a meeting with our engineer" booking card.
+  // /connect: the assistant picker is client-side so the page stays static.
+  connect: ["Connect"],
   contact: ["Contact", "Phone", "Turnstile", "Meetings"],
   // /feedback: the customer survey (components/feedback-form.tsx). Its own
   // texts arrive as a prop in both languages, so only Turnstile is needed here.
