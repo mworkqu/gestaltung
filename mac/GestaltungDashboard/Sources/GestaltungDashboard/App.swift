@@ -2,11 +2,13 @@ import SwiftUI
 
 @main
 struct GestaltungDashboardApp: App {
-    @State private var menuStore = Store()
+    /// One store for the window and the menu bar. They used to have one each,
+    /// which downloaded everything twice.
+    @State private var store = Store()
 
     var body: some Scene {
         Window("Gestaltung Dashboard", id: "main") {
-            RootView()
+            RootView(store: store)
         }
         .windowToolbarStyle(.unified)
         .commands {
@@ -16,9 +18,9 @@ struct GestaltungDashboardApp: App {
         // A small live readout in the menu bar, so the site's state is visible
         // without opening the window.
         MenuBarExtra {
-            MenuBarPanel(store: menuStore)
+            MenuBarPanel(store: store)
         } label: {
-            Image(systemName: menuStore.configError == nil && menuStore.healthyNow
+            Image(systemName: store.configError == nil && store.healthyNow
                   ? "circle.fill" : "exclamationmark.circle.fill")
         }
     }
@@ -57,10 +59,12 @@ struct MenuBarPanel: View {
         .padding(12)
         .frame(width: 250)
         .task {
-            await store.refresh()
+            if store.lastRefresh == nil { await store.refresh() }
+            // The site's health is checked on this Mac and costs nothing, so it
+            // stays frequent. The database is re-read by the window, slowly.
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(120))
-                await store.refresh()
+                await store.refreshOps()
             }
         }
     }
