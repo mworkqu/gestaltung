@@ -20,14 +20,20 @@ struct ErrorsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
-                    StatTile(label: "Failed AI steps", value: "\(store.runs.filter(\.isFailure).count)",
-                             hint: "of \(store.runs.count) logged",
-                             accent: store.runs.contains(where: \.isFailure) ? Viz.critical : Viz.good,
+                    // Open items only. What a later try made good, or what has
+                    // been looked at, is counted in the hint as history.
+                    StatTile(label: "Failed AI steps", value: "\(store.openRunFailures.count)",
+                             hint: "open · \(store.runs.filter(\.isFailure).count) ever, of \(store.runs.count)",
+                             accent: store.openRunFailures.isEmpty ? Viz.good : Viz.critical,
                              icon: "sparkles")
-                    StatTile(label: "Failed AI calls", value: "\(store.usage.filter(\.isFailure).count)",
-                             hint: "provider-level failures", icon: "waveform")
-                    StatTile(label: "Failed CAD runs", value: "\(store.cad.filter(\.isFailure).count)",
-                             hint: "of \(store.cad.count) generated", icon: "scale.3d")
+                    StatTile(label: "Failed AI calls", value: "\(store.openUsageFailures.count)",
+                             hint: "open · \(store.usage.filter(\.isFailure).count) ever",
+                             accent: store.openUsageFailures.isEmpty ? Viz.good : Viz.critical,
+                             icon: "waveform")
+                    StatTile(label: "Failed CAD runs", value: "\(store.openCadFailures.count)",
+                             hint: "open · \(store.cad.filter(\.isFailure).count) ever, of \(store.cad.count)",
+                             accent: store.openCadFailures.isEmpty ? Viz.good : Viz.critical,
+                             icon: "scale.3d")
                     StatTile(label: "Health check failures", value: "\(store.ops.consecutiveFailures ?? 0)",
                              hint: "consecutive, right now",
                              accent: (store.ops.consecutiveFailures ?? 0) > 0 ? Viz.critical : Viz.good,
@@ -35,7 +41,7 @@ struct ErrorsView: View {
                 }
 
                 Card("Everything that went wrong",
-                     subtitle: "\(items.count) items, newest first.") {
+                     subtitle: "\(items.count) open items, newest first. Fixed ones clear by themselves.") {
                     VStack(alignment: .leading, spacing: 8) {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 6) {
@@ -53,7 +59,7 @@ struct ErrorsView: View {
                         }
                         Divider().overlay(Viz.hairline)
                         if items.isEmpty {
-                            EmptyHint(text: "Nothing has failed. Good.")
+                            EmptyHint(text: "Nothing is open. Good.")
                         } else {
                             ForEach(items.prefix(120)) { item in
                                 VStack(alignment: .leading, spacing: 3) {

@@ -11,7 +11,7 @@ export type Signal = "committed" | "healthy" | "attention" | "stalled" | "just_s
 /** The rule, in one place. The macOS app implements the same rule; keep them equal. */
 export const SIGNAL_RULE = [
   "committed: the customer picked a build route.",
-  "attention: a design check failed, or an AI step errored.",
+  "attention: a design check failed, or an AI step failed and no later try of it worked. Cleared by \"Looked at\" until something new fails.",
   "stalled: still at the idea stage with no change for 14+ days.",
   "just_started: fewer than 2 chat turns and under a day old.",
   "healthy: none of the above.",
@@ -48,6 +48,8 @@ export type ProfileInput = { id: string; full_name: string | null; email: string
 export type EventInput = { id: number; project_id: string | null; type: string; created_at: string | null };
 export type UsageInput = {
   project_id: string | null;
+  /** Which step made the call. Optional: older callers did not read it. */
+  feature?: string | null;
   outcome: string | null;
   error_code: string | null;
   cost_usd: number | null;
@@ -181,16 +183,91 @@ export function checksOf(p: ProjectInput): Check[] {
 
 const DAY_MS = 86_400_000;
 
+/**
+ * A test idea: flagged as one, or its text starts with the word TEST in
+ * capitals, which is how the owner labels his own trial runs ("TEST QA — …").
+ */
+export function isTestIdea(p: ProjectInput): boolean {
+  if (p.is_test === true) return true;
+  return /^\s*TEST\b/.test(p.name ?? "") || /^\s*TEST\b/.test(writtenIdea(p) ?? "");
+}
+
+type Attempt = { feature?: string | null; outcome: string | null; created_at: string | null };
+
+/**
+ * The failures that are still open. A failure is closed by itself when a later
+ * try of the same step worked, and by the owner when he pressed "Looked at"
+ * after it. `rows` must all belong to one idea (or all to none).
+ */
+export function openFailures<T extends Attempt>(rows: T[], lookedAt?: string | null): T[] {
+  const lastOk = new Map<string, string>();
+  for (const r of rows) {
+    if (r.outcome !== "ok" || !r.created_at) continue;
+    const key = r.feature ?? "";
+    if ((lastOk.get(key) ?? "") < r.created_at) lastOk.set(key, r.created_at);
+  }
+  return rows.filter((r) => {
+    if (!r.outcome || r.outcome === "ok") return false;
+    const when = r.created_at ?? "";
+    if (when <= (lastOk.get(r.feature ?? "") ?? "")) return false;
+    return !(lookedAt && when <= lookedAt);
+  });
+}
+
+/** Open failures across many ideas: grouped by idea first, since a later success only closes its own idea's failure. */
+function openAcrossIdeas<T extends Attempt & { project_id: string | null }>(
+  rows: T[],
+  lookedBy: Map<string, string>,
+): T[] {
+  const by = new Map<string, T[]>();
+  for (const r of rows) {
+    const key = r.project_id ?? "";
+    const list = by.get(key);
+    if (list) list.push(r);
+    else by.set(key, [r]);
+  }
+  const out: T[] = [];
+  for (const [key, list] of by) out.push(...openFailures(list, key ? lookedBy.get(key) : null));
+  return out;
+}
+
+/** The latest "Looked at" per idea. */
+export function lookedAtByIdea(events: EventInput[] | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const e of events ?? []) {
+    if (e.type !== LOOKED_AT_EVENT || !e.project_id || !e.created_at) continue;
+    if ((out.get(e.project_id) ?? "") < e.created_at) out.set(e.project_id, e.created_at);
+  }
+  return out;
+}
+
+function attentionReasons(failedChecks: number, aiFailures: number): string[] {
+  const out: string[] = [];
+  if (failedChecks > 0) out.push(`${failedChecks} design check${failedChecks === 1 ? "" : "s"} did not pass.`);
+  if (aiFailures > 0) out.push(`${aiFailures} AI step${aiFailures === 1 ? "" : "s"} failed and no later try worked.`);
+  return out;
+}
+
+function healthyReason(cleared: boolean): string {
+  return cleared ? "Nothing new has failed since it was looked at." : "No failed checks and no open AI errors.";
+}
+
 export function verdict(
   p: ProjectInput,
   runs: RunInput[],
   session: SessionInput | undefined,
   now: Date,
+  lookedAt?: string | null,
 ): { signal: Signal; reasons: string[]; checksPassed: number; checksFailed: number; aiFailures: number } {
   const checks = checksOf(p);
   const passed = checks.filter((c) => c.ok).length;
   const failed = checks.length - passed;
-  const aiFailures = runs.filter((r) => r.outcome !== "ok").length;
+  // Only what is still open: a step that failed and then worked is not a problem.
+  const aiFailures = openFailures(runs, lookedAt).length;
+  // The checks are part of the idea, so they change only when the idea does: a
+  // look after its last change covers them until it changes again.
+  const checksSeen = Boolean(lookedAt && p.updated_at && lookedAt >= p.updated_at);
+  const openChecks = checksSeen ? 0 : failed;
   const turns = session?.edit_turns ?? 0;
 
   const updated = p.updated_at ? new Date(p.updated_at) : null;
@@ -204,10 +281,9 @@ export function verdict(
   if (p.build_route) {
     signal = "committed";
     reasons.push(`Build route chosen: ${p.build_route}.`);
-  } else if (failed > 0 || aiFailures > 0) {
+  } else if (openChecks > 0 || aiFailures > 0) {
     signal = "attention";
-    if (failed > 0) reasons.push(`${failed} design check${failed === 1 ? "" : "s"} did not pass.`);
-    if (aiFailures > 0) reasons.push(`${aiFailures} of ${runs.length} AI step${runs.length === 1 ? "" : "s"} failed.`);
+    reasons.push(...attentionReasons(openChecks > 0 ? failed : 0, aiFailures));
   } else if ((p.stage ?? "idea") === "idea" && daysIdle >= 14) {
     signal = "stalled";
     reasons.push(`Still at the idea stage, untouched for ${daysIdle} days.`);
@@ -216,11 +292,11 @@ export function verdict(
     reasons.push(`Only ${turns} chat turn${turns === 1 ? "" : "s"} so far.`);
   } else {
     signal = "healthy";
-    reasons.push("No failed checks and no AI errors.");
+    reasons.push(healthyReason(failed > 0 || Boolean(lookedAt)));
   }
 
   if (passed > 0) reasons.push(`${passed} check${passed === 1 ? "" : "s"} passed.`);
-  if (p.is_test) reasons.push("Marked as a test project.");
+  if (isTestIdea(p)) reasons.push("Marked as a test project.");
 
   return { signal, reasons, checksPassed: passed, checksFailed: failed, aiFailures };
 }
@@ -250,6 +326,8 @@ export function daily(dates: (string | null)[], now: Date, days = 30): DayPoint[
 // ── assembly ────────────────────────────────────────────────────────────────
 
 export type SummaryInput = {
+  /** `staff_looked_at` events, any order. Optional so older callers still build. */
+  looked?: EventInput[];
   projects: ProjectInput[];
   runs: RunInput[];
   sessions: SessionInput[];
@@ -273,7 +351,8 @@ function groupRuns(runs: RunInput[]): Map<string, RunInput[]> {
 
 export function buildSummary(input: SummaryInput): MobileSummary {
   const { now, includeTest } = input;
-  const projects = includeTest ? input.projects : input.projects.filter((p) => p.is_test !== true);
+  const projects = includeTest ? input.projects : input.projects.filter((p) => !isTestIdea(p));
+  const lookedBy = lookedAtByIdea(input.looked);
   const runsBy = groupRuns(input.runs);
   const sessionBy = new Map(input.sessions.map((s) => [s.project_id, s]));
   const profileBy = new Map(input.profiles.map((p) => [p.id, p]));
@@ -281,7 +360,7 @@ export function buildSummary(input: SummaryInput): MobileSummary {
   const ideas: IdeaSummary[] = projects.map((p) => {
     const runs = runsBy.get(p.id) ?? [];
     const session = sessionBy.get(p.id);
-    const v = verdict(p, runs, session, now);
+    const v = verdict(p, runs, session, now, lookedBy.get(p.id));
     const owner = p.user_id ? profileBy.get(p.user_id) : undefined;
     return {
       id: p.id,
@@ -291,7 +370,7 @@ export function buildSummary(input: SummaryInput): MobileSummary {
       stage: p.stage,
       status: p.status,
       buildRoute: p.build_route,
-      isTest: p.is_test === true,
+      isTest: isTestIdea(p),
       owner: owner?.full_name || owner?.email || p.contact_email || null,
       signal: v.signal,
       reasons: v.reasons,
@@ -313,8 +392,14 @@ export function buildSummary(input: SummaryInput): MobileSummary {
 
   const problems: MobileSummary["problems"] = [];
   const nameById = new Map(ideas.map((i) => [i.id, i.name]));
-  for (const r of input.runs) {
-    if (r.outcome === "ok") continue;
+  // Open items only: a failure that a later try made good, or that the owner
+  // has looked at, is history and is not listed or counted.
+  const hidden = includeTest ? new Set<string>() : new Set(input.projects.filter(isTestIdea).map((p) => p.id));
+  const shown = <T extends { project_id: string | null }>(rows: T[]) =>
+    rows.filter((r) => !r.project_id || !hidden.has(r.project_id));
+  const openRuns = openAcrossIdeas(shown(input.runs), lookedBy);
+  const openUsage = openAcrossIdeas(shown(liveUsage), lookedBy);
+  for (const r of openRuns) {
     problems.push({
       at: r.created_at,
       source: "AI step",
@@ -322,8 +407,7 @@ export function buildSummary(input: SummaryInput): MobileSummary {
       idea: r.project_id ? nameById.get(r.project_id) ?? null : null,
     });
   }
-  for (const u of liveUsage) {
-    if (!u.outcome || u.outcome === "ok") continue;
+  for (const u of openUsage) {
     problems.push({
       at: u.created_at,
       source: "AI call",
@@ -344,7 +428,7 @@ export function buildSummary(input: SummaryInput): MobileSummary {
       inquiries: inquiries.length,
       quoted: inquiries.filter((i) => i.final_quote_qar !== null).length,
       aiRuns: input.runs.length,
-      aiFailures: input.runs.filter((r) => r.outcome !== "ok").length,
+      aiFailures: openRuns.length,
       costUsd30d: Number(
         liveUsage
           .filter((u) => (u.created_at ?? "") >= cutoff30)
@@ -362,6 +446,9 @@ export function buildSummary(input: SummaryInput): MobileSummary {
   };
 }
 
+/** The event the dashboard writes when the owner presses "Looked at" on an idea. */
+export const LOOKED_AT_EVENT = "staff_looked_at";
+
 export type DetailInput = {
   project: ProjectInput;
   runs: RunInput[];
@@ -374,7 +461,7 @@ export type DetailInput = {
 
 export function buildDetail(input: DetailInput): IdeaDetail {
   const { project: p, runs, session, owner, events, inquiry, now } = input;
-  const v = verdict(p, runs, session, now);
+  const v = verdict(p, runs, session, now, lookedAtByIdea(events).get(p.id));
   const studio = p.studio;
 
   const answers = Object.entries(obj(at(studio, "answers")))
@@ -403,7 +490,7 @@ export function buildDetail(input: DetailInput): IdeaDetail {
     stage: p.stage,
     status: p.status,
     buildRoute: p.build_route,
-    isTest: p.is_test === true,
+    isTest: isTestIdea(p),
     owner: owner?.full_name || owner?.email || p.contact_email || null,
     signal: v.signal,
     reasons: v.reasons,

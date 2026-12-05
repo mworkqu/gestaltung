@@ -72,6 +72,17 @@ try {
   // No access-log module in this build: serve without recording.
 }
 
+// Speed limit for visitors that open pages faster than a person can
+// (services/rate-limit.mjs). Optional like the access log: without the module
+// the site serves everyone, exactly as before.
+let rateLimit = { check: () => ({ limited: false, robot: false, retryAfter: 0 }) };
+try {
+  const mod = await import("./services/rate-limit.mjs");
+  if (process.env.SITE_RATE_LIMIT !== "off") rateLimit = mod.createRateLimit();
+} catch {
+  // No rate-limit module in this build: serve without a limit.
+}
+
 // Next's own default for `next start` (there: --keepAliveTimeout).
 const KEEP_ALIVE_TIMEOUT = 5000;
 
@@ -107,7 +118,29 @@ async function main() {
     // req.headers while it works, and they are what tells a background load
     // from a real click.
     const kind = requestKind(req.headers);
-    res.on("close", () => accessLog.record(req, res, startedAt, kind));
+    // Only cloudflared sets cf-connecting-ip, so a request without it is this
+    // Mac talking to itself (health check, warm-up) and is never limited.
+    const rawUrl = req.url ?? "/";
+    const q = rawUrl.indexOf("?");
+    // A browser with a session cookie (signed in, or a guest who started a
+    // project) is a person using the site, and a classroom shares one address:
+    // neither is limited. Scrapers do not carry the cookie.
+    const hasSession = /(?:^|;\s*)sb-[^=]*-auth-token/.test(String(req.headers["cookie"] ?? ""));
+    const pace = rateLimit.check({
+      address: hasSession ? "" : String(req.headers["cf-connecting-ip"] ?? "").trim(),
+      path: q === -1 ? rawUrl : rawUrl.slice(0, q),
+      background: kind?.f === 1,
+    });
+    res.on("close", () => accessLog.record(req, res, startedAt, kind, pace.robot));
+    if (pace.limited) {
+      res.writeHead(429, {
+        "content-type": "text/plain; charset=utf-8",
+        "retry-after": String(pace.retryAfter),
+        "cache-control": "no-store",
+      });
+      res.end("Too many pages too quickly. Please wait a few minutes and try again.\n");
+      return;
+    }
     return handler(req, res);
   });
   server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT;

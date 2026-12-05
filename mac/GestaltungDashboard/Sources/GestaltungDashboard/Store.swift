@@ -64,7 +64,11 @@ final class Store {
     var includeTestData = false
 
     private var supabase: Supabase?
+    private var writer: SupabaseWrite?
     private var opsProbe: Ops?
+    /// Set while a "Looked at" is being saved, and if saving it failed.
+    var markingLooked: String?
+    var markLookedError: String?
     /// Each table's fingerprint at the last successful download of it.
     private var stamps: [String: String] = [:]
 
@@ -73,6 +77,7 @@ final class Store {
             let c = try Config.load()
             self.config = c
             self.supabase = Supabase(config: c)
+            self.writer = SupabaseWrite(config: c, journal: WriteJournal())
             self.opsProbe = Ops(config: c)
         } catch {
             self.configError = error.localizedDescription
@@ -82,7 +87,56 @@ final class Store {
     // MARK: - Derived
 
     var visibleProjects: [ProjectRow] {
-        includeTestData ? projects : projects.filter { $0.is_test != true }
+        includeTestData ? projects : projects.filter { !$0.isTest }
+    }
+
+    /// When the owner last pressed "Looked at" on each idea.
+    var lookedBy: [String: Date] {
+        var out: [String: Date] = [:]
+        for e in events where e.type == Open.lookedAtEvent {
+            guard let id = e.project_id, let at = e.at else { continue }
+            if at > (out[id] ?? .distantPast) { out[id] = at }
+        }
+        return out
+    }
+
+    /// Ideas hidden as tests: their failures are not the owner's problem either.
+    private var hiddenProjectIDs: Set<String> {
+        includeTestData ? [] : Set(projects.filter(\.isTest).map(\.id))
+    }
+
+    // Open items only. A failure that a later try made good, or that the owner
+    // has looked at, is history: it is neither listed nor counted.
+    var openRunFailures: [AnalysisRunRow] {
+        let hidden = hiddenProjectIDs
+        return Open.failures(runs.filter { !hidden.contains($0.project_id ?? "") },
+                             project: \.project_id, lookedBy: lookedBy)
+    }
+    var openUsageFailures: [AIUsageRow] {
+        let hidden = hiddenProjectIDs
+        return Open.failures(usage.filter { (includeTestData || $0.is_test != true) && !hidden.contains($0.project_id ?? "") },
+                             project: \.project_id, lookedBy: lookedBy)
+    }
+    var openCadFailures: [CadGenRow] {
+        let hidden = hiddenProjectIDs
+        return Open.failures(cad.filter { !hidden.contains($0.project_id ?? "") },
+                             project: \.project_id, lookedBy: lookedBy)
+    }
+
+    /// Records that the owner has looked at an idea. The red label clears
+    /// until something new fails on it. One row in `project_events`; nothing
+    /// about the idea itself changes.
+    func markLooked(_ projectID: String) async {
+        guard let writer else { return }
+        markingLooked = projectID
+        markLookedError = nil
+        do {
+            let row = try await writer.markLookedAt(projectID: projectID)
+            events.insert(row, at: 0)
+        } catch {
+            markLookedError = error.localizedDescription
+        }
+        markingLooked = nil
     }
 
     var bundles: [IdeaBundle] {
@@ -99,6 +153,7 @@ final class Store {
         let inquiryByProject = Dictionary(inquiries.compactMap { i in i.project_id.map { ($0, i) } },
                                           uniquingKeysWith: { a, _ in a })
 
+        let looked = lookedBy
         return visibleProjects.map { p in
             let r = (runsByProject[p.id] ?? []).sorted { ($0.at ?? .distantPast) > ($1.at ?? .distantPast) }
             let s = sessionByProject[p.id]
@@ -111,7 +166,7 @@ final class Store {
                 usage: usageByProject[p.id] ?? [],
                 cad: cadByProject[p.id] ?? [],
                 inquiry: inquiryByProject[p.id],
-                verdict: IdeaVerdict.make(project: p, runs: r, session: s)
+                verdict: IdeaVerdict.make(project: p, runs: r, session: s, lookedAt: looked[p.id])
             )
         }
         .sorted { ($0.project.updated ?? .distantPast) > ($1.project.updated ?? .distantPast) }
@@ -138,7 +193,7 @@ final class Store {
 
     var newIdeasSeries: [DayPoint] { series(visibleProjects.compactMap(\.created)) }
     var aiCallSeries: [DayPoint] { series(usage.filter { includeTestData || $0.is_test != true }.compactMap(\.at)) }
-    var eventSeries: [DayPoint] { series(events.compactMap(\.at)) }
+    var eventSeries: [DayPoint] { series(events.filter { $0.type != Open.lookedAtEvent }.compactMap(\.at)) }
     var inquirySeries: [DayPoint] { series(inquiries.filter { includeTestData || $0.is_test != true }.compactMap(\.at)) }
 
     var totalAICostUSD: Double {
@@ -159,7 +214,7 @@ final class Store {
         let nameByID = Dictionary(projects.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
         var out: [ErrorItem] = []
 
-        for r in runs where r.isFailure {
+        for r in openRunFailures {
             out.append(ErrorItem(
                 when: r.at,
                 source: "AI step",
@@ -168,7 +223,7 @@ final class Store {
                 projectID: r.project_id,
                 projectName: r.project_id.flatMap { nameByID[$0] }))
         }
-        for u in usage where u.isFailure {
+        for u in openUsageFailures {
             out.append(ErrorItem(
                 when: u.at,
                 source: "AI call",
@@ -177,7 +232,7 @@ final class Store {
                 projectID: u.project_id,
                 projectName: u.project_id.flatMap { nameByID[$0] }))
         }
-        for c in cad where c.isFailure {
+        for c in openCadFailures {
             out.append(ErrorItem(
                 when: c.at,
                 source: "CAD",
@@ -187,8 +242,8 @@ final class Store {
                 projectName: c.project_id.flatMap { nameByID[$0] }))
         }
         for log in ops.logs where log.name == "Site errors" || log.name == "Tunnel" {
-            for line in log.errorLines.suffix(40) {
-                out.append(ErrorItem(when: log.modified, source: "Log · \(log.name)",
+            for (line, when) in log.openErrorLines.suffix(40) {
+                out.append(ErrorItem(when: when ?? log.modified, source: "Log · \(log.name)",
                                      summary: String(line.prefix(160)),
                                      detail: line.count > 160 ? line : nil,
                                      projectID: nil, projectName: nil))

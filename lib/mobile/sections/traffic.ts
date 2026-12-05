@@ -148,6 +148,40 @@ export function automatedVisits(views: AccessEntry[]): Set<string> {
   return out;
 }
 
+// The other give-away is sheer volume. On 2026-12-05 one key asked for 886
+// pages in four minutes without ever reporting one as shown, so the rule above
+// never saw it and its requests were counted as a person's. More than
+// FAST_MAX_PAGES page requests inside FAST_WINDOW_MS is the same limit the
+// server now enforces (services/rate-limit.mjs); here it also covers the days
+// before the limit existed and the requests made before the limit tripped.
+export const FAST_MAX_PAGES = 60;
+export const FAST_WINDOW_MS = 60_000;
+
+/** The entries, with every line of a too-fast visit marked as a crawler's. */
+export function flagFastVisits(entries: AccessEntry[]): AccessEntry[] {
+  const times = new Map<string, number[]>();
+  for (const e of entries) {
+    if (!e.v || e.o || e.f || !isPagePath(e.p)) continue;
+    const key = visitKey(e);
+    const list = times.get(key) ?? [];
+    list.push(e.t);
+    times.set(key, list);
+  }
+  const fast = new Set<string>();
+  for (const [key, list] of times) {
+    if (list.length <= FAST_MAX_PAGES) continue;
+    const sorted = [...list].sort((a, b) => a - b);
+    for (let i = FAST_MAX_PAGES; i < sorted.length; i += 1) {
+      if (sorted[i] - sorted[i - FAST_MAX_PAGES] < FAST_WINDOW_MS) {
+        fast.add(key);
+        break;
+      }
+    }
+  }
+  if (!fast.size) return entries;
+  return entries.map((e) => (e.v && !e.b && fast.has(visitKey(e)) ? { ...e, b: 1 as const } : e));
+}
+
 /** How one day's page views were arrived at, in the owner's words. */
 export const MEASURED = {
   exact: "real page opens",
@@ -307,7 +341,7 @@ export function buildTraffic(input: TrafficInput): Section {
   const from = now - days * 86_400_000;
   const half = now - (days / 2) * 86_400_000;
 
-  const inWindow = input.entries.filter((e) => e.t >= from);
+  const inWindow = flagFastVisits(input.entries.filter((e) => e.t >= from));
   // A "page shown" report is not a request the server answered: it is kept out
   // of everything about answers, errors, speed and crawlers.
   const all = inWindow.filter((e) => !e.o);

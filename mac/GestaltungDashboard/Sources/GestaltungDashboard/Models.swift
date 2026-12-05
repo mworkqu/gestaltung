@@ -68,6 +68,17 @@ struct ProjectRow: Decodable, Identifiable, Sendable, Hashable {
         return nil
     }
 
+    /// A test idea: flagged as one, or its text starts with the word TEST in
+    /// capitals, which is how the owner labels his own trial runs. Same rule
+    /// as the site's `isTestIdea` (lib/mobile/summary.ts).
+    var isTest: Bool {
+        if is_test == true { return true }
+        func startsWithTest(_ s: String?) -> Bool {
+            (s ?? "").range(of: #"^\s*TEST\b"#, options: .regularExpression) != nil
+        }
+        return startsWithTest(name) || startsWithTest(writtenIdea)
+    }
+
     /// The one-line summary the model wrote back.
     var oneLine: String? {
         studio?.path("spec.oneLine")?.stringValue ?? spec?["oneLine"]?.stringValue
@@ -134,6 +145,46 @@ struct IdeaDesign: Identifiable, Sendable, Hashable {
     let previewPath: String?
 }
 
+/// Something that was tried and either worked or failed: an AI step, an AI
+/// call, a CAD run. `Open.failures` uses it to tell an old failure that a
+/// later try made good from one that still needs someone.
+protocol Attempt {
+    var attemptKind: String { get }
+    var at: Date? { get }
+    var isFailure: Bool { get }
+}
+
+enum Open {
+    /// The event the dashboard writes when the owner presses "Looked at".
+    static let lookedAtEvent = "staff_looked_at"
+
+    /// The failures that are still open. A failure is closed by itself when a
+    /// later try of the same kind worked, and by the owner when "Looked at"
+    /// was pressed after it. `rows` must all belong to one idea (or to none).
+    /// Same rule as the site's `openFailures` (lib/mobile/summary.ts).
+    static func failures<T: Attempt>(_ rows: [T], lookedAt: Date? = nil) -> [T] {
+        var lastOK: [String: Date] = [:]
+        for r in rows where !r.isFailure {
+            guard let at = r.at else { continue }
+            if at > (lastOK[r.attemptKind] ?? .distantPast) { lastOK[r.attemptKind] = at }
+        }
+        return rows.filter { r in
+            guard r.isFailure else { return false }
+            let when = r.at ?? .distantPast
+            if when <= (lastOK[r.attemptKind] ?? .distantPast), lastOK[r.attemptKind] != nil { return false }
+            if let lookedAt, when <= lookedAt { return false }
+            return true
+        }
+    }
+
+    /// Open failures across many ideas. A later success only closes a failure
+    /// of its own idea, so the rows are grouped by idea first.
+    static func failures<T: Attempt>(_ rows: [T], project: (T) -> String?, lookedBy: [String: Date]) -> [T] {
+        Dictionary(grouping: rows, by: { project($0) ?? "" })
+            .flatMap { key, list in failures(list, lookedAt: key.isEmpty ? nil : lookedBy[key]) }
+    }
+}
+
 struct EventRow: Decodable, Identifiable, Sendable, Hashable {
     let id: Int
     let project_id: String?
@@ -160,6 +211,7 @@ struct AnalysisRunRow: Decodable, Identifiable, Sendable, Hashable {
     var at: Date? { SiteDate.parse(created_at) }
     var isFailure: Bool { outcome != "ok" }
 }
+extension AnalysisRunRow: Attempt { var attemptKind: String { feature } }
 
 struct AIUsageRow: Decodable, Identifiable, Sendable, Hashable {
     let id: String
@@ -179,6 +231,7 @@ struct AIUsageRow: Decodable, Identifiable, Sendable, Hashable {
     var at: Date? { SiteDate.parse(created_at) }
     var isFailure: Bool { (outcome ?? "ok") != "ok" }
 }
+extension AIUsageRow: Attempt { var attemptKind: String { feature ?? "" } }
 
 struct IdeaSessionRow: Decodable, Identifiable, Sendable, Hashable {
     let project_id: String
@@ -236,6 +289,7 @@ struct CadGenRow: Decodable, Identifiable, Sendable, Hashable {
     var at: Date? { SiteDate.parse(created_at) }
     var isFailure: Bool { (status ?? "") == "error" || (error?.isEmpty == false) }
 }
+extension CadGenRow: Attempt { var attemptKind: String { "cad" } }
 
 struct PartOrderRow: Decodable, Identifiable, Sendable, Hashable {
     let id: String
@@ -284,7 +338,8 @@ struct IdeaVerdict: Sendable {
     /// The rule, in one place so the UI can show it verbatim.
     static let ruleText = """
     Committed  — the customer picked a build route.
-    Needs a look — a design check failed, or an AI step errored.
+    Needs a look — a design check failed, or an AI step failed and no later
+                   try of it worked. "Looked at" clears it until something new fails.
     Stalled — still at the idea stage with no change for 14+ days.
     Just started — fewer than 2 chat turns and under a day old.
     Looking good — none of the above.
@@ -293,11 +348,17 @@ struct IdeaVerdict: Sendable {
     static func make(project: ProjectRow,
                      runs: [AnalysisRunRow],
                      session: IdeaSessionRow?,
+                     lookedAt: Date? = nil,
                      now: Date = Date()) -> IdeaVerdict {
         let checks = project.checks
         let passed = checks.filter(\.ok).count
         let failed = checks.count - passed
-        let failures = runs.filter(\.isFailure).count
+        // Only what is still open: a step that failed and then worked is not a problem.
+        let failures = Open.failures(runs, lookedAt: lookedAt).count
+        // The checks change only when the idea does, so a look after its last
+        // change covers them until it changes again.
+        let checksSeen = lookedAt.map { $0 >= (project.updated ?? .distantPast) } ?? false
+        let openChecks = checksSeen ? 0 : failed
         let turns = session?.edit_turns ?? 0
         let updated = project.updated ?? project.created ?? now
         let days = max(0, Calendar.current.dateComponents([.day], from: updated, to: now).day ?? 0)
@@ -309,10 +370,10 @@ struct IdeaVerdict: Sendable {
         if let route = project.build_route, !route.isEmpty {
             signal = .committed
             reasons.append("Build route chosen: \(route).")
-        } else if failed > 0 || failures > 0 {
+        } else if openChecks > 0 || failures > 0 {
             signal = .attention
-            if failed > 0 { reasons.append("\(failed) design check\(failed == 1 ? "" : "s") did not pass.") }
-            if failures > 0 { reasons.append("\(failures) of \(runs.count) AI step\(runs.count == 1 ? "" : "s") failed.") }
+            if openChecks > 0 { reasons.append("\(failed) design check\(failed == 1 ? "" : "s") did not pass.") }
+            if failures > 0 { reasons.append("\(failures) AI step\(failures == 1 ? "" : "s") failed and no later try worked.") }
         } else if (project.stage ?? "idea") == "idea" && days >= 14 {
             signal = .stalled
             reasons.append("Still at the idea stage, untouched for \(days) days.")
@@ -321,14 +382,16 @@ struct IdeaVerdict: Sendable {
             reasons.append("Only \(turns) chat turn\(turns == 1 ? "" : "s") so far.")
         } else {
             signal = .healthy
-            reasons.append("No failed checks and no AI errors.")
+            reasons.append(failed > 0 || lookedAt != nil
+                           ? "Nothing new has failed since it was looked at."
+                           : "No failed checks and no open AI errors.")
         }
 
         if passed > 0 { reasons.append("\(passed) check\(passed == 1 ? "" : "s") passed.") }
         if project.componentCount > 0 { reasons.append("\(project.componentCount) components picked.") }
         if project.hasNetlist { reasons.append("Wiring produced.") }
         if project.hasEnclosure { reasons.append("Enclosure designed.") }
-        if project.is_test == true { reasons.append("Marked as a test project.") }
+        if project.isTest { reasons.append("Marked as a test project.") }
 
         return IdeaVerdict(signal: signal, reasons: reasons,
                            checksPassed: passed, checksFailed: failed,

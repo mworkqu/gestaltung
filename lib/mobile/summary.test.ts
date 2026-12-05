@@ -5,6 +5,9 @@ import {
   buildSummary,
   checksOf,
   daily,
+  isTestIdea,
+  LOOKED_AT_EVENT,
+  openFailures,
   verdict,
   writtenIdea,
   type ProjectInput,
@@ -226,5 +229,74 @@ describe("buildDetail", () => {
     expect(d.checks).toEqual([]);
     expect(d.designs).toEqual([]);
     expect(d.inquiry).toBeNull();
+  });
+});
+
+describe("open failures and the Looked-at mark", () => {
+  const failedCheck = { checks: [{ id: "c1", ok: false, plain: "Battery too small" }] };
+  const fail = run({ id: "f1", outcome: "error", created_at: "2026-11-21T11:00:00.000Z" });
+
+  it("closes a failure when a later try of the same step worked", () => {
+    const laterOk = run({ id: "r2", created_at: "2026-11-21T11:05:00.000Z" });
+    expect(openFailures([fail, laterOk])).toEqual([]);
+    expect(verdict(project(), [fail, laterOk], { project_id: "x", edit_turns: 3, tier: null }, NOW).signal).not.toBe(
+      "attention",
+    );
+  });
+
+  it("keeps it open when only another step worked, or the success came first", () => {
+    const otherStep = run({ id: "r2", feature: "netlist", created_at: "2026-11-21T11:05:00.000Z" });
+    const earlierOk = run({ id: "r3", created_at: "2026-11-21T10:30:00.000Z" });
+    expect(openFailures([fail, otherStep, earlierOk])).toEqual([fail]);
+    expect(verdict(project(), [fail, otherStep, earlierOk], undefined, NOW).signal).toBe("attention");
+  });
+
+  it("clears on Looked at, and comes back when something new fails", () => {
+    const looked = "2026-11-21T13:00:00.000Z";
+    expect(verdict(project({ studio: failedCheck }), [fail], undefined, NOW, looked).signal).not.toBe("attention");
+    const newer = run({ id: "f2", outcome: "error", created_at: "2026-11-21T14:00:00.000Z" });
+    expect(verdict(project(), [fail, newer], undefined, NOW, looked).aiFailures).toBe(1);
+    expect(verdict(project(), [fail, newer], undefined, NOW, looked).signal).toBe("attention");
+  });
+
+  it("shows a failed check again once the idea changed after the look", () => {
+    const changed = project({ studio: failedCheck, updated_at: "2026-11-21T15:00:00.000Z" });
+    expect(verdict(changed, [], undefined, NOW, "2026-11-21T13:00:00.000Z").signal).toBe("attention");
+  });
+
+  it("treats an idea whose text starts with TEST as a test", () => {
+    expect(isTestIdea(project({ notes: "TEST QA — balcony waterer" }))).toBe(true);
+    expect(isTestIdea(project({ name: "TEST plant monitor" }))).toBe(true);
+    expect(isTestIdea(project({ notes: "Test bench for a motor" }))).toBe(false);
+    expect(isTestIdea(project({ is_test: true }))).toBe(true);
+  });
+
+  it("counts and lists only open problems in the summary", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const other = "22222222-2222-4222-8222-222222222222";
+    const s = buildSummary({
+      projects: [project(), project({ id: other, name: "Arm" }), project({ id: "t", notes: "TEST run" })],
+      runs: [
+        fail,
+        run({ id: "ok", created_at: "2026-11-21T11:10:00.000Z" }),
+        run({ id: "f3", project_id: other, outcome: "invalid", created_at: "2026-11-20T09:00:00.000Z" }),
+        run({ id: "f4", project_id: "t", outcome: "error" }),
+      ],
+      sessions: [],
+      profiles: [],
+      usage: [
+        { project_id: id, feature: "studio", outcome: "error", error_code: "unavailable", cost_usd: 0, created_at: "2026-11-21T11:00:00.000Z", is_test: false },
+        { project_id: id, feature: "studio", outcome: "ok", error_code: null, cost_usd: 0, created_at: "2026-11-21T11:10:00.000Z", is_test: false },
+      ],
+      inquiries: [],
+      looked: [{ id: 1, project_id: other, type: LOOKED_AT_EVENT, created_at: "2026-11-21T00:00:00.000Z" }],
+      includeTest: false,
+      now: NOW,
+    });
+    expect(s.totals.aiFailures).toBe(0);
+    expect(s.problems).toEqual([]);
+    expect(s.totals.needAttention).toBe(0);
+    expect(s.ideas.map((i) => i.name)).not.toContain("Plant waterer TEST");
+    expect(s.ideas).toHaveLength(2);
   });
 });

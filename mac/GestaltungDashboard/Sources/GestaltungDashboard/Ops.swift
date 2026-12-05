@@ -49,6 +49,31 @@ struct LogTail: Sendable, Identifiable {
                 || s.contains("warn") || s.contains("exception")
         }
     }
+
+    /// The trouble that is still current, each line with its own time when the
+    /// log writes one.
+    ///   - A log whose lines carry a timestamp (the tunnel): the last 24 hours.
+    ///     An error that has not come back for a day has passed.
+    ///   - A log without timestamps (the site's error log): only what was
+    ///     written since the site last started. An update restarts the site, so
+    ///     an error the update fixed disappears, and one it did not comes back.
+    var openErrorLines: [(line: String, when: Date?)] {
+        let stamped = errorLines.map { (line: $0, when: LogTail.stamp(of: $0)) }
+        if stamped.contains(where: { $0.when != nil }) {
+            let cutoff = Date().addingTimeInterval(-86_400)
+            return stamped.filter { ($0.when ?? .distantPast) >= cutoff }
+        }
+        guard let start = lines.lastIndex(where: { $0.contains("[server] ready") }) else { return stamped }
+        let since = LogTail(name: name, path: path, modified: modified, sizeBytes: sizeBytes,
+                            lines: Array(lines[(start + 1)...]))
+        return since.errorLines.map { (line: $0, when: nil) }
+    }
+
+    /// `2026-12-05T06:13:17Z WRN …` → that moment.
+    static func stamp(of line: String) -> Date? {
+        guard let first = line.split(separator: " ", maxSplits: 1).first, first.count >= 20 else { return nil }
+        return SiteDate.parse(String(first))
+    }
 }
 
 struct GitFact: Sendable {

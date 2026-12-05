@@ -194,6 +194,26 @@ actor SupabaseWrite {
     ///
     /// The note is attached to the history row the trigger created, rather than
     /// written as a second row.
+    // MARK: - "Looked at" on an idea
+
+    /// Records that the owner has looked at an idea: one new row in
+    /// `project_events`, type `staff_looked_at`. Nothing on the idea itself is
+    /// changed, so its "last updated" does not move. The dashboard and the site
+    /// both read this row to clear the "Needs a look" label until something
+    /// new fails.
+    func markLookedAt(projectID: String) async throws -> EventRow {
+        let rows: [EventRow] = try await send(
+            method: "POST",
+            table: "project_events",
+            query: [:],
+            body: ["project_id": .string(projectID), "type": .string(Open.lookedAtEvent)],
+            prefer: "return=representation",
+            what: "Mark idea as looked at"
+        )
+        guard let row = rows.first else { throw WriteError.empty(what: "Mark idea as looked at") }
+        return row
+    }
+
     /// The six the database's own check constraint allows, in order.
     static let orderStatuses = ["confirmed", "paid", "sourcing", "shipped", "delivered", "cancelled"]
 

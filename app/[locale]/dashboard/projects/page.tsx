@@ -69,7 +69,8 @@ export default async function AdminProjectsPage({
     projQuery,
     supabase.from("profiles").select("id, full_name, role, phone").limit(5000),
     // Latest event per project, for "last activity" (0024; empty before it runs).
-    supabase.from("project_events").select("project_id, created_at").order("created_at", { ascending: false }).limit(10000),
+    // The owner's own "Looked at" mark is not activity on the project.
+    supabase.from("project_events").select("project_id, created_at").neq("type", "staff_looked_at").order("created_at", { ascending: false }).limit(10000),
     supabase.from("project_parts").select("project_id, updated_at").order("updated_at", { ascending: false }).limit(10000),
   ]);
   const all = (projRes.data ?? []) as Row[];

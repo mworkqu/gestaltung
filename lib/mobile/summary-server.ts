@@ -2,6 +2,7 @@ import {
   buildDetail,
   buildSummary,
   type EventInput,
+  LOOKED_AT_EVENT,
   type IdeaDetail,
   type InquiryInput,
   type MobileSummary,
@@ -33,7 +34,7 @@ export async function loadSummary({ includeTest }: { includeTest: boolean }): Pr
 
   // Caps keep the payload and the query time bounded; the dashboard shows
   // recent work, and an older project is still reachable by id.
-  const [projects, runs, sessions, profiles, usage, inquiries] = await Promise.all([
+  const [projects, runs, sessions, profiles, usage, inquiries, looked] = await Promise.all([
     db.from("projects").select(PROJECT_COLUMNS).order("updated_at", { ascending: false }).limit(300),
     db.from("analysis_runs").select(RUN_COLUMNS).order("created_at", { ascending: false }).limit(1000),
     db.from("idea_sessions").select("project_id,edit_turns,tier").limit(1000),
@@ -43,7 +44,7 @@ export async function loadSummary({ includeTest }: { includeTest: boolean }): Pr
       (from, to) =>
         db
           .from("ai_usage")
-          .select("project_id,outcome,error_code,cost_usd,created_at,is_test")
+          .select("project_id,feature,outcome,error_code,cost_usd,created_at,is_test")
           .order("created_at", { ascending: false })
           .order("id")
           .range(from, to),
@@ -54,6 +55,13 @@ export async function loadSummary({ includeTest }: { includeTest: boolean }): Pr
       .select("id,project_id,name,status,final_quote_qar,created_at,is_test")
       .order("created_at", { ascending: false })
       .limit(500),
+    // "Looked at" marks from the dashboard: what clears a red label by hand.
+    db
+      .from("project_events")
+      .select("id,project_id,type,created_at")
+      .eq("type", LOOKED_AT_EVENT)
+      .order("created_at", { ascending: false })
+      .limit(1000),
   ]);
 
   return {
@@ -65,6 +73,7 @@ export async function loadSummary({ includeTest }: { includeTest: boolean }): Pr
       profiles: (profiles.data ?? []) as unknown as ProfileInput[],
       usage: usage.rows,
       inquiries: (inquiries.data ?? []) as unknown as InquiryInput[],
+      looked: (looked.data ?? []) as unknown as EventInput[],
       includeTest,
       now: new Date(),
     }),

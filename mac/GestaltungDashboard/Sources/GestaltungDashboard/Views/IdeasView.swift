@@ -218,13 +218,28 @@ struct IdeaDetailView: View {
                         Text(r).font(.caption).foregroundStyle(Viz.inkSecondary)
                     }
                 }
+                if bundle.verdict.signal == .attention {
+                    HStack(spacing: 10) {
+                        Button {
+                            Task { await store.markLooked(bundle.id) }
+                        } label: {
+                            Label("Looked at", systemImage: "checkmark.circle")
+                        }
+                        .disabled(store.markingLooked == bundle.id)
+                        .help("Clears the red label until something new fails on this idea")
+                        if store.markingLooked == bundle.id { ProgressView().controlSize(.small) }
+                        if let e = store.markLookedError {
+                            Text(e).font(.caption2).foregroundStyle(Viz.critical).lineLimit(2)
+                        }
+                    }
+                }
                 Divider().overlay(Viz.hairline)
                 HStack(spacing: 14) {
                     MiniStat(label: "checks passed", value: "\(bundle.verdict.checksPassed)", color: Viz.good)
                     MiniStat(label: "checks failed", value: "\(bundle.verdict.checksFailed)",
                              color: bundle.verdict.checksFailed > 0 ? Viz.critical : Viz.inkSecondary)
                     MiniStat(label: "AI steps", value: "\(bundle.verdict.aiRuns)", color: Viz.inkPrimary)
-                    MiniStat(label: "AI failures", value: "\(bundle.verdict.aiFailures)",
+                    MiniStat(label: "open AI failures", value: "\(bundle.verdict.aiFailures)",
                              color: bundle.verdict.aiFailures > 0 ? Viz.critical : Viz.inkSecondary)
                     MiniStat(label: "chat turns", value: "\(bundle.verdict.chatTurns)", color: Viz.inkPrimary)
                     MiniStat(label: "AI cost", value: Fmt.usd(bundle.costUSD), color: Viz.inkPrimary)

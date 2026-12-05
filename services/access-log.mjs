@@ -179,8 +179,10 @@ export function createAccessLog(options = {}) {
    * `req` and `res` are the plain node objects; `startedAt` is a Date.now().
    * `kind` is requestKind(req.headers) taken when the request ARRIVED; without
    * it the headers are read now, which misses what Next has removed since.
+   * `robot` is true when the speed limit (services/rate-limit.mjs) caught this
+   * visitor: the line is then marked as a crawler's whatever its user agent says.
    */
-  function record(req, res, startedAt, kind) {
+  function record(req, res, startedAt, kind, robot = false) {
     if (disabled) return;
     try {
       const rawUrl = req.url ?? "/";
@@ -214,7 +216,7 @@ export function createAccessLog(options = {}) {
         s: res.statusCode ?? 0,
         d: Math.max(0, Date.now() - startedAt),
         v: visitorKey(ip, agent, day),
-        b: BOT.test(agent) || !agent ? 1 : 0,
+        b: robot || BOT.test(agent) || !agent ? 1 : 0,
         c: country === "XX" ? "" : country,
         r: referrerHost,
       };
