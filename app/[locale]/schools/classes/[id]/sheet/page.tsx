@@ -103,8 +103,8 @@ export default async function ClassSheetPage({
       >
         {/* Brand strip */}
         <div className="flex items-center justify-center gap-2 border-b border-borderstrong/60 pb-4 print:pb-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ink">
-            <LogoMark title={tBrand("name")} className="h-5 w-5" />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white">
+            <LogoMark title={tBrand("name")} className="h-7 w-7" />
           </span>
           <span className="text-sm font-extrabold text-heading">{tBrand("name")}</span>
         </div>

@@ -430,8 +430,8 @@ export function PrototypingWorkspace({
   const bar = (back: React.ReactNode, rest?: React.ReactNode, below?: React.ReactNode) => (
     <header className="neu flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
       <Link href="/" aria-label={tBrand("name")} className="inline-flex shrink-0 items-center justify-center max-md:tap-target">
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ink shadow-neu-sm">
-          <LogoMark title={tBrand("name")} className="h-4 w-4" gradientId="proto-logo" />
+        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white shadow-neu-sm">
+          <LogoMark title={tBrand("name")} className="h-6 w-6" />
         </span>
       </Link>
       {back}

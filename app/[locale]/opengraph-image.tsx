@@ -9,6 +9,11 @@ import { routing } from "@/i18n/routing";
 // look from DESIGN.md (canvas #eef2f7, ink #1c2434, cobalt #0e59c5) with the
 // brand "G" mark and the tagline. Generated, never a file in /public.
 //
+// The mark is the owner's own artwork (assets/brand/mark.png, built from the
+// 1024 px master), embedded as a data URL at build time. It used to be a
+// schematic G drawn in satori here — a third version of the logo, matching
+// neither the master nor the header.
+//
 // /en: the English card, drawn entirely by ImageResponse (satori).
 // /ar: a mirrored RTL card (motif left, content right). Satori ships no Arabic
 // font, and even with one it measures and orders Arabic runs wrongly (words in
@@ -17,7 +22,7 @@ import { routing } from "@/i18n/routing";
 // from messages/ar.json Brand.* / Nav.path*) is pre-rendered with headless
 // Chrome by `node scripts/make-og-ar.mjs` into assets/og/ar-text.png (a
 // transparent 1200x630 PNG, ~16 KB, outside /public) and embedded here as a
-// data URL <img>; the G mark, rings and domain are still drawn by satori. Re-run
+// data URL <img>; the rings and domain are still drawn by satori. Re-run
 // the script after editing that Arabic copy. If the PNG cannot be read the route
 // falls back to the English card, never a 500.
 
@@ -45,16 +50,27 @@ async function loadArabicText(): Promise<string | null> {
   }
 }
 
-export default async function OpengraphImage({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  if (locale === "ar") {
-    const text = await loadArabicText();
-    if (text) return arabicCard(text);
+/** The brand mark, embedded rather than fetched: satori reads PNG, not webp. */
+async function loadMark(): Promise<string | null> {
+  try {
+    const png = await readFile(path.join(process.cwd(), "assets", "brand", "mark.png"));
+    return `data:image/png;base64,${png.toString("base64")}`;
+  } catch {
+    return null;
   }
-  return englishCard();
 }
 
-function arabicCard(textPng: string) {
+export default async function OpengraphImage({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  const mark = await loadMark();
+  if (locale === "ar") {
+    const text = await loadArabicText();
+    if (text) return arabicCard(text, mark);
+  }
+  return englishCard(mark);
+}
+
+function arabicCard(textPng: string, mark: string | null) {
   // Mirror of the English card: motif on the left, content right-aligned.
   const ring = (d: number, color: string, width = 2) => (
     <div
@@ -101,16 +117,10 @@ function arabicCard(textPng: string) {
         {/* eslint-disable-next-line jsx-a11y/alt-text */}
         <img src={textPng} width={1200} height={630} style={{ position: "absolute", left: 0, top: 0 }} />
         {/* Logo mark, top right */}
-        <svg width="96" height="96" viewBox="0 0 48 48" fill="none" style={{ position: "absolute", left: 1024, top: 72 }}>
-          <rect x="3" y="3" width="42" height="42" rx="11" stroke={COBALT} strokeWidth="2.4" />
-          <path
-            d="M33 17 L19 17 L19 31 L33 31 L33 24 L26 24"
-            stroke="#3b82f6"
-            strokeWidth="3"
-            strokeLinejoin="miter"
-            strokeLinecap="square"
-          />
-        </svg>
+        {mark ? (
+          // eslint-disable-next-line jsx-a11y/alt-text
+          <img src={mark} width={96} height={96} style={{ position: "absolute", left: 1024, top: 72 }} />
+        ) : null}
         <div style={{ position: "absolute", display: "flex", right: 80, bottom: 72, fontSize: 30, color: BODY }}>
           gestaltung360.com
         </div>
@@ -120,7 +130,7 @@ function arabicCard(textPng: string) {
   );
 }
 
-function englishCard() {
+function englishCard(mark: string | null) {
   const ring = (d: number, color: string, width = 2) => (
     <div
       style={{
@@ -177,16 +187,10 @@ function englishCard() {
         >
           {/* Logo mark + name */}
           <div style={{ display: "flex", alignItems: "center" }}>
-            <svg width="96" height="96" viewBox="0 0 48 48" fill="none">
-              <rect x="3" y="3" width="42" height="42" rx="11" stroke={COBALT} strokeWidth="2.4" />
-              <path
-                d="M33 17 L19 17 L19 31 L33 31 L33 24 L26 24"
-                stroke="#3b82f6"
-                strokeWidth="3"
-                strokeLinejoin="miter"
-                strokeLinecap="square"
-              />
-            </svg>
+            {mark ? (
+              // eslint-disable-next-line jsx-a11y/alt-text
+              <img src={mark} width={96} height={96} />
+            ) : null}
             <div style={{ display: "flex", marginLeft: 28, fontSize: 64, color: INK, letterSpacing: -1 }}>
               Gestaltung360
             </div>

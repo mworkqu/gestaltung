@@ -23,8 +23,8 @@ export async function Header({ locale }: { locale: Locale }) {
         <div className="neu relative flex h-16 items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
           {/* Brand lockup */}
           <Link href="/" className="flex min-h-11 min-w-0 items-center gap-2 sm:gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink shadow-neu-sm">
-              <LogoMark title={tBrand("name")} className="h-5 w-5" />
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white shadow-neu-sm">
+              <LogoMark title={tBrand("name")} className="h-7 w-7" />
             </span>
             <span className="leading-none">
               <span

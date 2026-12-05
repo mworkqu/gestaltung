@@ -6,7 +6,8 @@
 //
 // Email-safe on purpose: tables for layout, inline styles only, no external CSS
 // or web fonts, the logo is an absolute https URL of a small public asset
-// (public/icon.png, 1.7 KB). Visible text never carries a raw URL or an id;
+// (public/icon.png, 6 KB, the brand mark built from the 1024 px master).
+// Visible text never carries a raw URL or an id;
 // links live in href only (the plain-text part must carry them, it has no
 // buttons).
 

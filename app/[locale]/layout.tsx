@@ -80,9 +80,11 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "Meta" });
-  // Icons come from the file conventions in app/ (icon.svg, favicon.ico,
-  // apple-icon.tsx) and the web manifest from app/manifest.ts, so nothing is
-  // listed here.
+  // Icons come from the file conventions in app/ (favicon.ico, apple-icon.png,
+  // both built from the 1024 px brand master) and the web manifest from
+  // app/manifest.ts, so nothing is listed here. There is no app/icon.png:
+  // public/icon.png already serves that path for the branded e-mails, and a
+  // page file of the same name is a build conflict.
   return siteDefaults({ locale, title: t("siteTitle"), description: t("siteDescription") });
 }
 

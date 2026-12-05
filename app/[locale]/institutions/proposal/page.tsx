@@ -84,8 +84,8 @@ export default async function PilotProposalPage({ params }: { params: Promise<{ 
       >
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-borderstrong/60 pb-4 print:pb-2">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ink">
-              <LogoMark title={tBrand("name")} className="h-5 w-5" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white">
+              <LogoMark title={tBrand("name")} className="h-7 w-7" />
             </span>
             <span className={cn("text-sm font-extrabold text-heading", !isRtl && "uppercase tracking-[0.12em]")}>
               {tBrand("name")}
