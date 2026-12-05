@@ -61,7 +61,30 @@ final class Store {
     var loading = false
     var lastRefresh: Date?
     var loadErrors: [String] = []
-    var includeTestData = false
+    var includeTestData = false { didSet { recompute() } }
+
+    // Worked out once after each load, not on every screen update: the screens
+    // read these many times per redraw, and building them walks every table.
+    private(set) var bundles: [IdeaBundle] = []
+    private(set) var errorFeed: [ErrorItem] = []
+    private(set) var lookedBy: [String: Date] = [:]
+    private(set) var openRunFailures: [AnalysisRunRow] = []
+    private(set) var openUsageFailures: [AIUsageRow] = []
+    private(set) var openCadFailures: [CadGenRow] = []
+
+    private func recompute() {
+        lookedBy = makeLookedBy()
+        let hidden = hiddenProjectIDs
+        openRunFailures = Open.failures(runs.filter { !hidden.contains($0.project_id ?? "") },
+                                        project: \.project_id, lookedBy: lookedBy)
+        openUsageFailures = Open.failures(
+            usage.filter { (includeTestData || $0.is_test != true) && !hidden.contains($0.project_id ?? "") },
+            project: \.project_id, lookedBy: lookedBy)
+        openCadFailures = Open.failures(cad.filter { !hidden.contains($0.project_id ?? "") },
+                                        project: \.project_id, lookedBy: lookedBy)
+        bundles = makeBundles()
+        errorFeed = makeErrorFeed()
+    }
 
     private var supabase: Supabase?
     private var writer: SupabaseWrite?
@@ -91,7 +114,7 @@ final class Store {
     }
 
     /// When the owner last pressed "Looked at" on each idea.
-    var lookedBy: [String: Date] {
+    private func makeLookedBy() -> [String: Date] {
         var out: [String: Date] = [:]
         for e in events where e.type == Open.lookedAtEvent {
             guard let id = e.project_id, let at = e.at else { continue }
@@ -105,23 +128,8 @@ final class Store {
         includeTestData ? [] : Set(projects.filter(\.isTest).map(\.id))
     }
 
-    // Open items only. A failure that a later try made good, or that the owner
-    // has looked at, is history: it is neither listed nor counted.
-    var openRunFailures: [AnalysisRunRow] {
-        let hidden = hiddenProjectIDs
-        return Open.failures(runs.filter { !hidden.contains($0.project_id ?? "") },
-                             project: \.project_id, lookedBy: lookedBy)
-    }
-    var openUsageFailures: [AIUsageRow] {
-        let hidden = hiddenProjectIDs
-        return Open.failures(usage.filter { (includeTestData || $0.is_test != true) && !hidden.contains($0.project_id ?? "") },
-                             project: \.project_id, lookedBy: lookedBy)
-    }
-    var openCadFailures: [CadGenRow] {
-        let hidden = hiddenProjectIDs
-        return Open.failures(cad.filter { !hidden.contains($0.project_id ?? "") },
-                             project: \.project_id, lookedBy: lookedBy)
-    }
+    // Open items only (see `recompute`). A failure that a later try made good,
+    // or that the owner has looked at, is history: neither listed nor counted.
 
     /// Records that the owner has looked at an idea. The red label clears
     /// until something new fails on it. One row in `project_events`; nothing
@@ -133,13 +141,14 @@ final class Store {
         do {
             let row = try await writer.markLookedAt(projectID: projectID)
             events.insert(row, at: 0)
+            recompute()
         } catch {
             markLookedError = error.localizedDescription
         }
         markingLooked = nil
     }
 
-    var bundles: [IdeaBundle] {
+    private func makeBundles() -> [IdeaBundle] {
         let profileByID = Dictionary(profiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let sessionByProject = Dictionary(sessions.map { ($0.project_id, $0) }, uniquingKeysWith: { a, _ in a })
         let eventsByProject = Dictionary(grouping: events.compactMap { e in e.project_id.map { ($0, e) } },
@@ -210,7 +219,7 @@ final class Store {
 
     /// Everything that went wrong, newest first: failed AI steps, failed CAD
     /// runs, and error lines from the site and tunnel logs.
-    var errorFeed: [ErrorItem] {
+    private func makeErrorFeed() -> [ErrorItem] {
         let nameByID = Dictionary(projects.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
         var out: [ErrorItem] = []
 
@@ -363,6 +372,7 @@ final class Store {
         if let v = await ordersTask { orders = v; stamps["part_orders"] = fresh["part_orders"] }
         partsCount = await partsTask ?? partsCount
         ops = await opsSnapshot
+        recompute()
     }
 
     /// Only the checks on this Mac (site, tunnel, logs). Uses no database
@@ -370,6 +380,7 @@ final class Store {
     func refreshOps() async {
         guard let opsProbe else { return }
         ops = await opsProbe.snapshot()
+        errorFeed = makeErrorFeed()
     }
 
     private func fetch<T>(_ label: String, _ work: () async throws -> [T]) async -> [T]? {

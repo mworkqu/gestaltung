@@ -5,13 +5,22 @@ import Foundation
 enum SiteDate {
     /// Postgres/PostgREST timestamps arrive as ISO-8601, sometimes with
     /// fractional seconds, sometimes with `+00:00`, sometimes with `Z`.
+    // Built once: making a formatter costs far more than using one, and this
+    // runs for every row of every table. (ISO8601DateFormatter is thread-safe.)
+    private static let withFrac: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let plain: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
     static func parse(_ s: String?) -> Date? {
         guard let s, !s.isEmpty else { return nil }
-        let withFrac = ISO8601DateFormatter()
-        withFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let d = withFrac.date(from: s) { return d }
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
         if let d = plain.date(from: s) { return d }
         // `2026-11-22 01:41:02+00` style, just in case.
         let fallback = DateFormatter()
