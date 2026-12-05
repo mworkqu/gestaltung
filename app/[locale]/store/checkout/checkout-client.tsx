@@ -9,7 +9,7 @@ import { Loader2 } from "lucide-react";
 import { Link, useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/components/parts/cart-provider";
-import { track } from "@/lib/analytics";
+import { CURRENCY, track, trackPurchase } from "@/lib/analytics";
 import { createClient } from "@/lib/supabase/client";
 import { formatPrice } from "@/lib/parts/format";
 import { cn } from "@/lib/utils";
@@ -128,7 +128,7 @@ export default function CheckoutClient() {
   useEffect(() => {
     if (!ready || items.length === 0 || startedRef.current) return;
     startedRef.current = true;
-    track("checkout_started", { items: items.length, total_qar: totalQar });
+    track("begin_checkout", { value: totalQar, currency: CURRENCY, item_count: items.length });
   }, [ready, items.length, totalQar]);
 
   const mono = (extra = "") => monoClass(isRtl, extra);
@@ -184,7 +184,7 @@ export default function CheckoutClient() {
       keepalive: true,
     }).catch(() => {});
 
-    track("order_placed", { order_id: orderId, total_qar: placedTotal, method: payMethod });
+    trackPurchase({ orderId, total: placedTotal, paymentMethod: payMethod });
     clearCart();
     router.push({ pathname: "/store/checkout/success", query: { order: orderId } });
   }

@@ -23,6 +23,7 @@ import {
   CONSENT_STORAGE_KEY,
   consentCookie,
   gaCommands,
+  gaMarkInternal,
   gtagSrc,
   readCookie,
   resolveConsent,
@@ -30,8 +31,10 @@ import {
   shouldLoadAnalytics,
   type ConsentChoice,
 } from "@/lib/analytics/consent";
+import { flushPending } from "@/lib/analytics";
+import { useTrafficKind } from "@/components/analytics/use-traffic-kind";
 
-type GtagWindow = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
+type GtagWindow = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void; __gaInternal?: boolean };
 
 const SCRIPT_ID = "ga-gtag";
 
@@ -55,17 +58,33 @@ function storeConsent(choice: ConsentChoice) {
   document.cookie = consentCookie(choice, now, window.location.protocol === "https:");
 }
 
-/** Add gtag.js once, with Google Signals and ad personalisation switched off. */
-function loadGa(gaId: string) {
-  if (document.getElementById(SCRIPT_ID)) return;
+/**
+ * Add gtag.js once, with Google Signals and ad personalisation switched off.
+ * `internal` = a staff browser (review 2026-12-05): the tag is configured with
+ * `traffic_type: internal`. When staff sign in on a tag that is already
+ * running, the tag is re-configured instead; it is never un-marked, so a
+ * browser that was staff stays staff until the next full page load.
+ */
+function loadGa(gaId: string, internal: boolean) {
   const w = window as GtagWindow;
+  if (document.getElementById(SCRIPT_ID)) {
+    if (internal && !w.__gaInternal && typeof w.gtag === "function") {
+      w.__gaInternal = true;
+      const [cmd, ...rest] = gaMarkInternal(gaId);
+      w.gtag(cmd, ...rest);
+    }
+    return;
+  }
+  w.__gaInternal = internal;
   w.dataLayer = w.dataLayer || [];
   // gtag.js reads the dataLayer entries as `arguments` objects, not arrays.
   w.gtag = function gtag() {
     // eslint-disable-next-line prefer-rest-params
     w.dataLayer!.push(arguments);
   };
-  for (const [cmd, ...rest] of gaCommands(gaId, new Date())) w.gtag(cmd, ...rest);
+  for (const [cmd, ...rest] of gaCommands(gaId, new Date(), { internal })) w.gtag(cmd, ...rest);
+  // Events fired while the tag was not there yet, now behind `config`.
+  flushPending();
   const s = document.createElement("script");
   s.id = SCRIPT_ID;
   s.async = true;
@@ -84,9 +103,13 @@ export function CookieNotice({ gaId }: { gaId?: string }) {
     setChoice(readStoredConsent());
   }, []);
 
+  // The tag waits until we know whether this is a staff browser; otherwise its
+  // first page_view would leave untagged. Still nothing at all before Accept.
+  const traffic = useTrafficKind();
   useEffect(() => {
-    if (gaId && shouldLoadAnalytics(choice ?? null, gaId)) loadGa(gaId);
-  }, [choice, gaId]);
+    if (traffic === "unknown") return;
+    if (gaId && shouldLoadAnalytics(choice ?? null, gaId)) loadGa(gaId, traffic === "internal");
+  }, [choice, gaId, traffic]);
 
   const visible = choice === null;
 

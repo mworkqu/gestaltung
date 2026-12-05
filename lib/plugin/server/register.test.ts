@@ -18,6 +18,7 @@ import {
   registerPluginServer,
   SERVER_INFO,
   SERVER_INSTRUCTIONS,
+  handoffTokenFromLink,
   sourceFromName,
   TEXT_FAILED,
   TEXT_NOT_SET_UP,
@@ -311,11 +312,11 @@ describe("plugin MCP server", () => {
     });
     expect(r.isError).toBeFalsy();
     const link = r.structuredContent?.link as string;
-    expect(link).toMatch(/\/en\/handoff\/[A-Za-z0-9_-]{43}$/);
+    expect(link).toMatch(/\/en\/handoff\/[A-Za-z0-9_-]{43}\?utm_source=claude&utm_medium=ai-assistant$/);
     expect(firstText(r)).toBe(`Sent. Open your project: ${link}`);
     expect(r.structuredContent?.expires_at).toBe("2026-12-18T10:30:00.000Z");
 
-    const token = link.split("/").pop()!;
+    const token = new URL(link).pathname.split("/").pop()!;
     expect(cap.handoffs).toHaveLength(1);
     expect(cap.handoffs[0].token_hash).toBe(createHash("sha256").update(token).digest("hex"));
     expect(cap.handoffs[0].source).toBe("claude");
@@ -495,7 +496,7 @@ describe("helpers", () => {
     expect(r.isError).toBeFalsy();
     expect(data.ok).toBe(true);
     expect(data.price_qar).toBe(150);
-    expect(data.manage_link).toBe("https://gestaltung360.com/en/meetings/tok-test");
+    expect(data.manage_link).toBe("https://gestaltung360.com/en/meetings/tok-test?utm_source=claude&utm_medium=ai-assistant");
     expect(firstText(r)).toMatch(/Booked:/);
     expect(data.company).toContain("236988");
 
@@ -560,6 +561,19 @@ describe("helpers", () => {
     expect(cap.mails).toHaveLength(0);
   });
 
+  it("gives every product link a source and the ai-assistant medium", async () => {
+    const { deps } = fakeDeps();
+    const c = await connect(deps);
+    const r = await call(c, "search_parts", { query: "servo", locale: "en" });
+    const parts = (r.structuredContent as { parts: { url: string }[] }).parts;
+    expect(parts.length).toBeGreaterThan(0);
+    for (const p of parts) {
+      const u = new URL(p.url);
+      expect(u.searchParams.get("utm_source")).toBe("claude");
+      expect(u.searchParams.get("utm_medium")).toBe("ai-assistant");
+    }
+  });
+
   it("links a hand-off only from one of our own links", async () => {
     const { deps, cap } = fakeDeps();
     const c = await connect(deps);
@@ -574,6 +588,11 @@ describe("helpers", () => {
       locale: "en",
     });
     expect(cap.books[0]!.handoffId).toBe("handoff-1");
+
+    // the link as the chat now receives it (with the Analytics values) still names the hand-off
+    expect(
+      handoffTokenFromLink(`https://gestaltung360.com/en/handoff/${token}?utm_source=claude&utm_medium=ai-assistant`, "https://gestaltung360.com"),
+    ).toBe(token);
 
     // a foreign host is ignored, never fetched
     await call(c, "book_meeting", {
@@ -729,7 +748,7 @@ describe("a connected account", () => {
     expect(firstText(r)).toContain("QAR 30");
     expect(firstText(r)).toContain("https://gestaltung360.com/en/store/cart");
     const data = r.structuredContent as { ok: boolean; added: number; parts_total_qar: number; cart_url: string; note: string };
-    expect(data).toMatchObject({ ok: true, added: 2, parts_total_qar: 30, cart_url: "https://gestaltung360.com/en/store/cart" });
+    expect(data).toMatchObject({ ok: true, added: 2, parts_total_qar: 30, cart_url: "https://gestaltung360.com/en/store/cart?utm_source=claude&utm_medium=ai-assistant" });
     // It must never look like an order was placed or a total promised.
     expect(data.note).toMatch(/checkout on the website/i);
     expect(firstText(r)).not.toMatch(/\border(ed)?\b/i);
@@ -787,7 +806,7 @@ describe("a connected account", () => {
 
     const data = r.structuredContent as { ok: boolean; link: string; project_id: string; in_account: boolean };
     expect(data).toMatchObject({ ok: true, project_id: "project-9", in_account: true });
-    expect(data.link).toBe("https://gestaltung360.com/en/projects/project-9/studio?step=enclosure");
+    expect(data.link).toBe("https://gestaltung360.com/en/projects/project-9/studio?step=enclosure&utm_source=claude&utm_medium=ai-assistant");
     // Claimed as the person, with the hand-off token we just minted.
     expect(cap.claims).toHaveLength(1);
     expect(cap.claims[0]!.token).toBe(TOKEN);

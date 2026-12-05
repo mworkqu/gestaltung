@@ -13,6 +13,7 @@ import { CLIENT_INFO_META_KEY, type CallToolResult, type McpServer, type ScopeCh
 import { z } from "zod";
 
 import { leadsDashboardUrl, renderOwnerEmail } from "@/lib/email/lead-email";
+import { withPluginUtm } from "@/lib/plugin/link-utm";
 import type { BrandFact } from "@/lib/email/brand-layout";
 import { isPlausibleEmail } from "@/lib/email-address";
 import { formatQar } from "@/lib/format/money";
@@ -507,7 +508,10 @@ export function registerPluginServer(server: McpServer, deps: PluginServerDeps):
     (args, ctx) =>
       guarded("search_parts", async () => {
         if (await limited("read", ctx)) return errorReply(TEXT_RATE_LIMITED);
-        const parts = (await deps.searchParts(args.query, args.category, args.limit, args.locale)).slice(0, args.limit);
+        const chat = clientSource(server, ctx);
+        const parts = (await deps.searchParts(args.query, args.category, args.limit, args.locale))
+          .slice(0, args.limit)
+          .map((p) => ({ ...p, url: withPluginUtm(p.url, chat) }));
         return reply(`Found ${parts.length} parts for '${args.query}'.`, { parts });
       }),
   );
@@ -629,7 +633,7 @@ export function registerPluginServer(server: McpServer, deps: PluginServerDeps):
           try {
             const projectId = await deps.claimHandoffFor(user.token, token);
             if (projectId) {
-              const link = `${site}/${locale}/projects/${projectId}/studio?step=enclosure`;
+              const link = withPluginUtm(`${site}/${locale}/projects/${projectId}/studio?step=enclosure`, source);
               return reply(`Sent and saved to your account. Open it: ${link}`, {
                 ok: true,
                 link,
@@ -643,7 +647,7 @@ export function registerPluginServer(server: McpServer, deps: PluginServerDeps):
           }
         }
 
-        const link = `${site}/${locale}/handoff/${token}`;
+        const link = withPluginUtm(`${site}/${locale}/handoff/${token}`, source);
         return reply(`Sent. Open your project: ${link}`, { ok: true, link, expires_at: expiresAt, in_account: false, summary_line: summaryLine });
       }),
   );
@@ -688,7 +692,7 @@ export function registerPluginServer(server: McpServer, deps: PluginServerDeps):
           return reply(`Not added: ${text}`, { ok: false, problems: [text] });
         }
 
-        const cartUrl = `${deps.siteUrl.replace(/\/+$/, "")}/${args.locale}/store/cart`;
+        const cartUrl = withPluginUtm(`${deps.siteUrl.replace(/\/+$/, "")}/${args.locale}/store/cart`, clientSource(server, ctx));
         const total = out.lines.reduce((sum, l) => sum + (l.unit_price_qar ?? 0) * l.qty, 0);
         const lines = out.lines.map((l) => `- ${l.qty} × ${l.name}${l.unit_price_qar === null ? "" : ` — ${formatQar(l.unit_price_qar * l.qty, args.locale)}`}`);
         const skippedLine = out.skipped.length
@@ -903,7 +907,9 @@ export function registerPluginServer(server: McpServer, deps: PluginServerDeps):
         }
 
         const lines = meetingLines(settings, locale);
-        return reply(`Booked: ${timeLabel} (${modeLabel(booked.mode, locale)}). Manage it here: ${booked.manageUrl}`, {
+        // Only the link shown in the chat is tagged; the e-mails above keep the plain one.
+        const manageLink = withPluginUtm(booked.manageUrl, clientSource(server, ctx));
+        return reply(`Booked: ${timeLabel} (${modeLabel(booked.mode, locale)}). Manage it here: ${manageLink}`, {
           ok: true,
           starts_at: booked.startsAt,
           label: timeLabel,
@@ -911,7 +917,7 @@ export function registerPluginServer(server: McpServer, deps: PluginServerDeps):
           mode_detail: modeLine(booked.mode, locale),
           price_qar: booked.invoiceQar,
           lines,
-          manage_link: booked.manageUrl,
+          manage_link: manageLink,
           company: companyLine(locale),
         });
       }),

@@ -165,9 +165,10 @@ export default async function LocaleLayout({
                 </FooterGate>
               </div>
             </CartProvider>
+            {/* Under AuthProvider: the tag is configured differently for a staff browser. */}
+            <CookieNotice gaId={gaId} />
           </AuthProvider>
           </ContactPhoneProvider>
-          <CookieNotice gaId={gaId} />
           <WebVitals />
           {/* W1: "Try again" when moving a guest's work to the account failed. */}
           <GuestClaimNotice />
