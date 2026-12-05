@@ -5,7 +5,7 @@ import { useTranslations, useLocale } from "next-intl";
 import { UploadCloud, ArrowUpRight } from "lucide-react";
 
 import { useRouter, Link } from "@/i18n/navigation";
-import { GMark } from "@/components/g-mark";
+import { LogoMark } from "@/components/logo-mark";
 import { track } from "@/lib/analytics";
 import { setPendingUpload } from "@/lib/design/pending-upload";
 import { ACCEPT_ATTR, ACCEPT_EXTENSIONS } from "@/lib/design/constants";
@@ -84,7 +84,7 @@ export function DesignDropzone({ compact = false, hideExplore = false }: { compa
         </div>
 
         <div className="relative flex flex-col items-center">
-          <GMark className="h-16 w-16" />
+          <LogoMark className="h-16 w-16" title="" />
           <p className={mono("mt-3 text-[10px] text-faint")}>{tHero("formats")}</p>
 
           <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-heading">
