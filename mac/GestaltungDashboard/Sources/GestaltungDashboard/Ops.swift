@@ -57,16 +57,59 @@ struct LogTail: Sendable, Identifiable {
     ///   - A log without timestamps (the site's error log): only what was
     ///     written since the site last started. An update restarts the site, so
     ///     an error the update fixed disappears, and one it did not comes back.
+    ///     Lines that are not trouble are left out (see `isTunnelNoise`).
     var openErrorLines: [(line: String, when: Date?)] {
         let stamped = errorLines.map { (line: $0, when: LogTail.stamp(of: $0)) }
         if stamped.contains(where: { $0.when != nil }) {
             let cutoff = Date().addingTimeInterval(-86_400)
-            return stamped.filter { ($0.when ?? .distantPast) >= cutoff }
+            return stamped.filter { ($0.when ?? .distantPast) >= cutoff && !LogTail.isTunnelNoise($0.line) }
         }
         guard let start = lines.lastIndex(where: { $0.contains("[server] ready") }) else { return stamped }
         let since = LogTail(name: name, path: path, modified: modified, sizeBytes: sizeBytes,
                             lines: Array(lines[(start + 1)...]))
         return since.errorLines.map { (line: $0, when: nil) }
+    }
+
+    /// Tunnel lines that the tunnel writes as errors but that mean nothing is
+    /// wrong with the site:
+    ///   - a visitor closed the page before it finished loading, or one of the
+    ///     tunnel's four connections to Cloudflare was replaced (routine);
+    ///   - the second copy of a failed request. The tunnel writes each one
+    ///     twice; the copy that names `originService=` is dropped.
+    /// A real outage still shows: the health check fails, and "Unable to reach
+    /// the origin service" lines are kept.
+    static func isTunnelNoise(_ line: String) -> Bool {
+        let s = line.lowercased()
+        if s.contains("context canceled") || s.contains("client disconnected")
+            || s.contains("stream closed") || s.contains("; cancel")
+            || s.contains("connection closed") || s.contains("edge closed") { return true }
+        return s.contains(" originservice=")
+    }
+
+    /// True when `when` falls in the few seconds a site restart takes. The
+    /// update script and the health check both restart the site; pages loading
+    /// in that moment are cut off, which the tunnel logs as an error.
+    static func isDuringRestart(_ when: Date?, restarts: [Date]) -> Bool {
+        guard let when else { return false }
+        return restarts.contains { r in
+            let gap = when.timeIntervalSince(r)
+            return gap >= -30 && gap <= 120
+        }
+    }
+
+    /// The moments the site was restarted, read from lines such as
+    /// `2026-12-06 02:07:59 +0300 restarting com.gestaltung.site`.
+    static func restarts(in text: String) -> [Date] {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
+        var out: [Date] = []
+        text.enumerateLines { line, _ in
+            guard line.contains("restarting com.gestaltung.site"), line.count >= 25,
+                  let d = f.date(from: String(line.prefix(25))) else { return }
+            out.append(d)
+        }
+        return out
     }
 
     /// `2026-12-05T06:13:17Z WRN …` → that moment.
@@ -103,6 +146,8 @@ struct OpsSnapshot: Sendable {
     var buildID: String?
     var builtAt: Date?
     var logs: [LogTail] = []
+    /// When the site was restarted (by an update or by the health check).
+    var siteRestarts: [Date] = []
     var tls: TLSFact?
     var diskFreeGB: Double?
 }
@@ -129,6 +174,7 @@ struct Ops: Sendable {
         snap.buildID = bid
         snap.builtAt = bat
         snap.logs = logTails()
+        snap.siteRestarts = siteRestarts()
         snap.diskFreeGB = diskFreeGB()
 
         async let pub = probe(config.siteOrigin)
@@ -245,6 +291,14 @@ struct Ops: Sendable {
     }
 
     // MARK: Logs
+
+    private func siteRestarts() -> [Date] {
+        ["update.log", "health.log"].flatMap { file -> [Date] in
+            let url = config.logsDir.appendingPathComponent(file)
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+            return LogTail.restarts(in: text)
+        }
+    }
 
     private func logTails() -> [LogTail] {
         let wanted = [

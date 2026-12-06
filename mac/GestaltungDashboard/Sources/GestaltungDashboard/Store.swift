@@ -252,8 +252,10 @@ final class Store {
         }
         for log in ops.logs where log.name == "Site errors" || log.name == "Tunnel" {
             for (line, when) in log.openErrorLines.suffix(40) {
+                // A page cut off while the site restarted is expected: say so.
+                let restart = log.name == "Tunnel" && LogTail.isDuringRestart(when, restarts: ops.siteRestarts)
                 out.append(ErrorItem(when: when ?? log.modified, source: "Log · \(log.name)",
-                                     summary: String(line.prefix(160)),
+                                     summary: (restart ? "Site restart (normal): " : "") + String(line.prefix(160)),
                                      detail: line.count > 160 ? line : nil,
                                      projectID: nil, projectName: nil))
             }
