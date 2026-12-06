@@ -25,14 +25,24 @@ struct DayPoint: Identifiable, Sendable, Hashable {
     var id: Date { day }
 }
 
-struct ErrorItem: Identifiable, Sendable {
-    let id = UUID()
+/// One thing on the Problems page, in plain words.
+struct Problem: Identifiable, Sendable {
+    /// Stable between refreshes: `idea:<id>` or `log:<line>`.
+    let id: String
     let when: Date?
-    let source: String      // "AI step", "CAD", "Site log", "Tunnel"
-    let summary: String
-    let detail: String?
+    let source: String      // "Idea" or "Website", for the filter
+    /// The idea's name, kept apart from the title so an Arabic name does not
+    /// reorder the English words beside it.
+    let subject: String?
+    let title: String
+    let why: String
+    let todo: String
+    /// The raw text, shown only under "Technical details".
+    let details: [String]
+    /// Set for an idea: "Mark as OK" is then saved as "Looked at" on it.
     let projectID: String?
-    let projectName: String?
+    /// Red when it may need action, grey when it is only for information.
+    let serious: Bool
 }
 
 @Observable
@@ -66,7 +76,10 @@ final class Store {
     // Worked out once after each load, not on every screen update: the screens
     // read these many times per redraw, and building them walks every table.
     private(set) var bundles: [IdeaBundle] = []
-    private(set) var errorFeed: [ErrorItem] = []
+    private(set) var errorFeed: [Problem] = []
+    /// Website lines the owner marked as OK on this Mac (ideas are saved on
+    /// the site as "Looked at" instead).
+    private(set) var okLogLines: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "okLogLines") ?? [])
     private(set) var lookedBy: [String: Date] = [:]
     private(set) var openRunFailures: [AnalysisRunRow] = []
     private(set) var openUsageFailures: [AIUsageRow] = []
@@ -217,47 +230,84 @@ final class Store {
             .compactMap(\.cost_usd).reduce(0, +)
     }
 
-    /// Everything that went wrong, newest first: failed AI steps, failed CAD
-    /// runs, and error lines from the site and tunnel logs.
-    private func makeErrorFeed() -> [ErrorItem] {
-        let nameByID = Dictionary(projects.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
-        var out: [ErrorItem] = []
+    /// Marks a website line as OK. It stays hidden on this Mac.
+    func markLogOK(_ id: String) {
+        okLogLines.insert(id)
+        UserDefaults.standard.set(Array(okLogLines), forKey: "okLogLines")
+        errorFeed = makeErrorFeed()
+    }
 
-        for r in openRunFailures {
-            out.append(ErrorItem(
-                when: r.at,
-                source: "AI step",
-                summary: "\(r.feature) · \(r.outcome)\(r.model.map { " · \($0)" } ?? "")",
-                detail: r.error ?? r.raw_text.map { String($0.prefix(1500)) },
-                projectID: r.project_id,
-                projectName: r.project_id.flatMap { nameByID[$0] }))
+    /// Everything that is still open, newest first, in plain words: one row
+    /// per idea with failed AI steps or CAD runs, and one per log line.
+    private func makeErrorFeed() -> [Problem] {
+        let nameByID = Dictionary(projects.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+        var out: [Problem] = []
+
+        // One failed AI step is written twice, as a step and as a call. The
+        // step carries the reason, so calls are only used when no step exists.
+        let runsBy = Dictionary(grouping: openRunFailures, by: { $0.project_id ?? "" })
+        let usageBy = Dictionary(grouping: openUsageFailures, by: { $0.project_id ?? "" })
+        let cadBy = Dictionary(grouping: openCadFailures, by: { $0.project_id ?? "" })
+        for pid in Set(runsBy.keys).union(usageBy.keys).union(cadBy.keys) {
+            let r = (runsBy[pid] ?? []).sorted { ($0.at ?? .distantPast) > ($1.at ?? .distantPast) }
+            let u = usageBy[pid] ?? []
+            let c = cadBy[pid] ?? []
+            let steps = r.isEmpty ? u.count : r.count
+            let newest = (r.compactMap(\.at) + u.compactMap(\.at) + c.compactMap(\.at)).max()
+            let name = pid.isEmpty ? "No idea attached" : (nameByID[pid] ?? "A deleted idea")
+
+            var readings: [Plain.Reading] = []
+            var stepNames: [String] = []
+            var details: [String] = []
+            for x in r {
+                let reading = Plain.read(error: x.error, outcome: x.outcome, feature: x.feature)
+                if !readings.contains(reading) { readings.append(reading) }
+                let step = Plain.stepName(error: x.error, feature: x.feature)
+                if !stepNames.contains(step) { stepNames.append(step) }
+                details.append("\(x.created_at?.prefix(16) ?? "") · \(x.feature) · \(x.outcome)\(x.model.map { " · \($0)" } ?? "")\n\(x.error ?? String((x.raw_text ?? "").prefix(600)))")
+            }
+            if r.isEmpty {
+                for x in u {
+                    let reading = Plain.read(error: x.error_code, outcome: x.outcome ?? "error", feature: x.feature ?? "")
+                    if !readings.contains(reading) { readings.append(reading) }
+                    details.append("\(x.created_at?.prefix(16) ?? "") · \(x.feature ?? "ai") · \(x.outcome ?? "error")\(x.error_code.map { " · \($0)" } ?? "")")
+                }
+            }
+            for x in c {
+                details.append("\(x.created_at?.prefix(16) ?? "") · cad · \(x.status ?? "error")\n\(x.error ?? "")")
+            }
+
+            var parts: [String] = []
+            if steps > 0 { parts.append("\(steps) AI \(steps == 1 ? "step" : "steps") failed") }
+            if !c.isEmpty { parts.append("\(c.count) case \(c.count == 1 ? "drawing" : "drawings") failed") }
+            var why = readings.map(\.why).joined(separator: " ")
+            if !stepNames.isEmpty { why = "Failed at: \(stepNames.joined(separator: ", ")). " + why }
+            if readings.isEmpty, !c.isEmpty { why = "The case drawing could not be made." }
+
+            // What to think about: is somebody waiting, and can a retry help?
+            let days = newest.map { Int(Date().timeIntervalSince($0) / 86_400) } ?? 0
+            var todo = readings.first?.todo ?? "Open the idea and check whether the client got a case drawing."
+            if days <= 14 {
+                todo = "Recent, so the client may still be waiting. " + todo
+            } else if !readings.contains(where: \.isBug) {
+                todo = "This is \(days / 7) weeks old. If nobody is waiting for it, press Mark as OK. Otherwise: " + todo
+            }
+            out.append(Problem(id: "idea:\(pid)", when: newest, source: "Idea",
+                               subject: name, title: parts.joined(separator: ", "),
+                               why: why, todo: todo, details: details,
+                               projectID: pid.isEmpty ? nil : pid,
+                               serious: days <= 14 || readings.contains(where: \.isBug)))
         }
-        for u in openUsageFailures {
-            out.append(ErrorItem(
-                when: u.at,
-                source: "AI call",
-                summary: "\(u.feature ?? "ai") · \(u.outcome ?? "error")\(u.error_code.map { " · \($0)" } ?? "")",
-                detail: nil,
-                projectID: u.project_id,
-                projectName: u.project_id.flatMap { nameByID[$0] }))
-        }
-        for c in openCadFailures {
-            out.append(ErrorItem(
-                when: c.at,
-                source: "CAD",
-                summary: "cad · \(c.status ?? "error")",
-                detail: c.error,
-                projectID: c.project_id,
-                projectName: c.project_id.flatMap { nameByID[$0] }))
-        }
+
         for log in ops.logs where log.name == "Site errors" || log.name == "Tunnel" {
             for (line, when) in log.openErrorLines.suffix(40) {
-                // A page cut off while the site restarted is expected: say so.
+                let id = "log:\(log.name):\(line)"
+                if okLogLines.contains(id) { continue }
                 let restart = log.name == "Tunnel" && LogTail.isDuringRestart(when, restarts: ops.siteRestarts)
-                out.append(ErrorItem(when: when ?? log.modified, source: "Log · \(log.name)",
-                                     summary: (restart ? "Site restart (normal): " : "") + String(line.prefix(160)),
-                                     detail: line.count > 160 ? line : nil,
-                                     projectID: nil, projectName: nil))
+                let p = Plain.readLog(line, logName: log.name, duringRestart: restart)
+                out.append(Problem(id: id, when: when ?? log.modified, source: "Website",
+                                   subject: nil, title: p.title, why: p.why, todo: p.todo, details: [line],
+                                   projectID: nil, serious: p.serious))
             }
         }
         return out.sorted { ($0.when ?? .distantPast) > ($1.when ?? .distantPast) }

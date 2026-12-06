@@ -316,7 +316,9 @@ struct Ops: Sendable {
             let attrs = try? fm.attributesOfItem(atPath: url.path)
             let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
             let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-                .suffix(300).map(String.init)
+                // The tunnel log is read deeper: its open problems are "the last
+                // 24 hours", and a busy day writes far more than 300 lines.
+                .suffix(name == "Tunnel" ? 4000 : 300).map(String.init)
             return LogTail(name: name,
                            path: url.path,
                            modified: attrs?[.modificationDate] as? Date,

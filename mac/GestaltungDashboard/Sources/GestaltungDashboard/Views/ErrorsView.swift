@@ -5,30 +5,33 @@ import SwiftUI
 struct ErrorsView: View {
     let store: Store
     @State private var source: String?
-    @State private var selected: ErrorItem.ID?
+    @State private var showDetails: Set<String> = []
 
     private var sources: [String] {
         Array(Set(store.errorFeed.map(\.source))).sorted()
     }
 
-    private var items: [ErrorItem] {
+    private var items: [Problem] {
         guard let source else { return store.errorFeed }
         return store.errorFeed.filter { $0.source == source }
     }
+
+    private var openIdeas: Int { store.errorFeed.filter { $0.source == "Idea" }.count }
+    private var openLines: Int { store.errorFeed.filter { $0.source == "Website" }.count }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
                     // Open items only. What a later try made good, or what has
-                    // been looked at, is counted in the hint as history.
-                    StatTile(label: "Failed AI steps", value: "\(store.openRunFailures.count)",
-                             hint: "open · \(store.runs.filter(\.isFailure).count) ever, of \(store.runs.count)",
-                             accent: store.openRunFailures.isEmpty ? Viz.good : Viz.critical,
+                    // been marked as OK, is counted in the hint as history.
+                    StatTile(label: "Ideas with a failed AI step", value: "\(openIdeas)",
+                             hint: "\(store.openRunFailures.count) steps open · \(store.runs.filter(\.isFailure).count) ever, of \(store.runs.count)",
+                             accent: openIdeas == 0 ? Viz.good : Viz.critical,
                              icon: "sparkles")
-                    StatTile(label: "Failed AI calls", value: "\(store.openUsageFailures.count)",
-                             hint: "open · \(store.usage.filter(\.isFailure).count) ever",
-                             accent: store.openUsageFailures.isEmpty ? Viz.good : Viz.critical,
+                    StatTile(label: "Website log lines", value: "\(openLines)",
+                             hint: "open, last 24 hours",
+                             accent: openLines == 0 ? Viz.good : Viz.warning,
                              icon: "waveform")
                     StatTile(label: "Failed CAD runs", value: "\(store.openCadFailures.count)",
                              hint: "open · \(store.cad.filter(\.isFailure).count) ever, of \(store.cad.count)",
@@ -40,8 +43,8 @@ struct ErrorsView: View {
                              icon: "heart.text.square")
                 }
 
-                Card("Everything that went wrong",
-                     subtitle: "\(items.count) open items, newest first. Fixed ones clear by themselves.") {
+                Card("Things to look at",
+                     subtitle: "\(items.count) open, newest first. Press Mark as OK when you have dealt with one. Fixed ones clear by themselves.") {
                     VStack(alignment: .leading, spacing: 8) {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 6) {
@@ -57,36 +60,15 @@ struct ErrorsView: View {
                                 }
                             }
                         }
+                        if let e = store.markLookedError {
+                            Text("Could not save: \(e)").font(.caption).foregroundStyle(Viz.critical)
+                        }
                         Divider().overlay(Viz.hairline)
                         if items.isEmpty {
                             EmptyHint(text: "Nothing is open. Good.")
                         } else {
                             ForEach(items.prefix(120)) { item in
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 8) {
-                                        Image(systemName: "exclamationmark.triangle.fill")
-                                            .font(.caption2).foregroundStyle(Viz.critical)
-                                        Text(item.source).font(.caption.weight(.medium))
-                                            .frame(width: 110, alignment: .leading)
-                                        Text(item.summary).font(.caption).foregroundStyle(Viz.inkPrimary)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .lineLimit(2)
-                                        Text(Fmt.relative(item.when)).font(.caption2)
-                                            .foregroundStyle(Viz.inkMuted)
-                                    }
-                                    if let name = item.projectName {
-                                        BiText(text: "idea: \(name)", font: .caption2, color: Viz.inkMuted)
-                                    }
-                                    if let d = item.detail, !d.isEmpty {
-                                        Text(d.prefix(600))
-                                            .font(.system(size: 10, design: .monospaced))
-                                            .foregroundStyle(Viz.inkSecondary)
-                                            .padding(7)
-                                            .background(Viz.plane, in: RoundedRectangle(cornerRadius: 6))
-                                            .textSelection(.enabled)
-                                    }
-                                }
-                                .padding(.vertical, 3)
+                                row(item)
                                 Divider().overlay(Viz.hairline.opacity(0.5))
                             }
                         }
@@ -125,5 +107,57 @@ struct ErrorsView: View {
             .padding(16)
         }
         .background(Viz.plane)
+    }
+
+    /// One problem: what happened, why, what to do, and a way to close it.
+    @ViewBuilder
+    private func row(_ item: Problem) -> some View {
+        let saving = item.projectID != nil && store.markingLooked == item.projectID
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: item.serious ? "exclamationmark.triangle.fill" : "info.circle.fill")
+                    .font(.caption).foregroundStyle(item.serious ? Viz.critical : Viz.inkMuted)
+                if let subject = item.subject {
+                    BiText(text: subject, font: .callout.weight(.semibold))
+                    Text("·").font(.callout).foregroundStyle(Viz.inkMuted)
+                }
+                Text(item.title).font(.callout.weight(.semibold)).foregroundStyle(Viz.inkPrimary)
+                Spacer(minLength: 8)
+                Text(Fmt.relative(item.when)).font(.caption2).foregroundStyle(Viz.inkMuted)
+            }
+            Text("What happened: \(item.why)").font(.caption).foregroundStyle(Viz.inkSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("What to do: \(item.todo)").font(.caption).foregroundStyle(Viz.inkPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button {
+                    if let pid = item.projectID {
+                        Task { await store.markLooked(pid) }
+                    } else {
+                        store.markLogOK(item.id)
+                    }
+                } label: {
+                    Label("Mark as OK", systemImage: "checkmark.circle")
+                }
+                .controlSize(.small)
+                .disabled(saving)
+                if saving { ProgressView().controlSize(.small) }
+                Button(showDetails.contains(item.id) ? "Hide technical details" : "Technical details") {
+                    if showDetails.contains(item.id) { showDetails.remove(item.id) } else { showDetails.insert(item.id) }
+                }
+                .buttonStyle(.link).font(.caption)
+            }
+            .padding(.top, 2)
+            if showDetails.contains(item.id) {
+                Text(item.details.joined(separator: "\n\n").prefix(2500))
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(Viz.inkSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(7)
+                    .background(Viz.plane, in: RoundedRectangle(cornerRadius: 6))
+                    .textSelection(.enabled)
+            }
+        }
+        .padding(.vertical, 5)
     }
 }
