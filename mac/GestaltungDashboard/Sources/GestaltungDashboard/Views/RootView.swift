@@ -150,7 +150,10 @@ struct RootView: View {
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Viz.plane)
-                    .task { await ensureCompanyLoaded() }
+                    // Not `.task`: creating the store replaces this spinner with
+                    // the real screen, SwiftUI then cancels the spinner's task,
+                    // and every table load in it ended as "cancelled".
+                    .onAppear { Task { await ensureCompanyLoaded() } }
             }
         }
     }

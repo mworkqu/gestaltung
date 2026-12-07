@@ -290,7 +290,9 @@ final class CompanyStore {
         guard let supabase else { return }
         loading = true
         loadErrors = []
-        defer { loading = false; loaded = true; lastRefresh = Date() }
+        // A load that was cut short has loaded nothing: leave `loaded` false
+        // so opening the Company side tries again.
+        defer { loading = false; loaded = !Task.isCancelled; lastRefresh = Date() }
 
         async let partsTask = fetch("parts") {
             try await supabase.rows("parts",
