@@ -234,19 +234,46 @@ final class CompanyStore {
 
     // MARK: - Demand
 
+    /// Requests we could not serve: a search that found nothing, or a line of
+    /// a project's parts list with no part to fill it. A signal that names a
+    /// part (`view`, `add_to_cart`) is interest in something we DO sell, so it
+    /// is counted under `interestByPart`, not here.
     var unservedDemand: [DemandSignalRow] {
-        demand.filter { !$0.served }.sorted { ($0.at ?? .distantPast) > ($1.at ?? .distantPast) }
+        demand.filter { !$0.served && $0.part_id == nil }
+            .sorted { ($0.at ?? .distantPast) > ($1.at ?? .distantPast) }
     }
 
     /// The same thing asked for repeatedly is the strongest buy signal there is.
+    /// A parts-list line reads "M3 screws — what they are for"; the purpose
+    /// differs per project, so lines are grouped by the item before the dash.
     var demandByTerm: [(term: String, count: Int, lastSeen: Date?)] {
-        Dictionary(grouping: unservedDemand, by: { $0.wanted.lowercased() })
+        func item(_ r: DemandSignalRow) -> String {
+            let w = r.wanted.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard r.kind == "bom_unmatched", let dash = w.range(of: " — ") else { return w }
+            return String(w[..<dash.lowerBound])
+        }
+        return Dictionary(grouping: unservedDemand, by: { item($0).lowercased() })
             .map { key, rows in
-                (term: rows.first?.wanted ?? key,
+                (term: rows.first.map(item) ?? key,
                  count: rows.count,
                  lastSeen: rows.compactMap(\.at).max())
             }
-            .sorted { $0.count > $1.count }
+            .sorted { a, b in a.count != b.count ? a.count > b.count : (a.lastSeen ?? .distantPast) > (b.lastSeen ?? .distantPast) }
+    }
+
+    /// Parts we sell that visitors looked at or put in the cart, most carted first.
+    var interestByPart: [(id: String, name: String, views: Int, carts: Int, lastSeen: Date?)] {
+        let nameByID = Dictionary(parts.map { ($0.id, $0.name ?? $0.sku ?? "Unnamed part") }, uniquingKeysWith: { a, _ in a })
+        let rows = demand.filter { $0.part_id != nil && ($0.kind == "view" || $0.kind == "add_to_cart") }
+        typealias Row = (id: String, name: String, views: Int, carts: Int, lastSeen: Date?)
+        var out: [Row] = []
+        for (id, list) in Dictionary(grouping: rows, by: { $0.part_id ?? "" }) {
+            let views = list.filter { $0.kind == "view" }.count
+            let carts = list.count - views
+            let name = nameByID[id] ?? "A part that is no longer in the catalogue"
+            out.append((id: id, name: name, views: views, carts: carts, lastSeen: list.compactMap(\.at).max()))
+        }
+        return out.sorted { a, b in a.carts != b.carts ? a.carts > b.carts : a.views > b.views }
     }
 
     var openGaps: [SourcingGapRow] {
@@ -295,9 +322,19 @@ final class CompanyStore {
         defer { loading = false; loaded = !Task.isCancelled; lastRefresh = Date() }
 
         async let partsTask = fetch("parts") {
-            try await supabase.rows("parts",
-                select: "id,sku,name,name_ar,category,unit_price,landed_cost_qar,expected_income_qar,income_pct,below_floor,stock_status,in_own_stock,is_published,min_order_qty,lead_time_class,is_test,updated_at",
-                order: "updated_at.desc", limit: 3000, as: PartRow.self)
+            // The site answers with at most 1,000 rows per request, whatever
+            // limit is asked for, so the catalogue is read page by page.
+            // (`id` breaks ties so a page boundary cannot skip or repeat a part.)
+            var all: [PartRow] = []
+            while all.count < 10_000 {
+                let page = try await supabase.rows("parts",
+                    select: "id,sku,name,name_ar,category,unit_price,landed_cost_qar,expected_income_qar,income_pct,below_floor,stock_status,in_own_stock,is_published,min_order_qty,lead_time_class,is_test,updated_at",
+                    order: "updated_at.desc,id.asc", limit: 1000,
+                    filters: ["offset": String(all.count)], as: PartRow.self)
+                all += page
+                if page.count < 1000 { break }
+            }
+            return all
         }
         async let suppliersTask = fetch("suppliers") {
             try await supabase.rows("suppliers", order: "rank.asc", limit: 200, as: SupplierRow.self)

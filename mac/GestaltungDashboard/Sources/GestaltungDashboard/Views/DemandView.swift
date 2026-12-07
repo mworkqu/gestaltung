@@ -18,9 +18,9 @@ struct DemandView: View {
                 CompanyLoadErrors(company: company)
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 10)], spacing: 10) {
-                    StatTile(label: "Unserved requests",
+                    StatTile(label: "Asked for, not sold",
                              value: "\(company.unservedDemand.count)",
-                             hint: "of \(company.demand.count) signals recorded",
+                             hint: "searches and project parts with no match",
                              accent: company.unservedDemand.isEmpty ? Viz.good : Viz.series2,
                              icon: "magnifyingglass")
                     StatTile(label: "Distinct things wanted",
@@ -40,6 +40,7 @@ struct DemandView: View {
 
                 wantedCard
                 gapsCard
+                interestCard
             }
             .padding(16)
         }
@@ -48,7 +49,7 @@ struct DemandView: View {
 
     private var wantedCard: some View {
         Card("Asked for, not sold",
-             subtitle: "demand_signals with no served_at — grouped, most-asked first") {
+             subtitle: "A search that found nothing, or a part a project needed that you do not sell. Most-asked first.") {
             let rows = company.demandByTerm
             if rows.isEmpty {
                 EmptyHint(text: "Every recorded request was served.")
@@ -71,6 +72,40 @@ struct DemandView: View {
                     }
                     if rows.count > 30 {
                         Text("and \(rows.count - 30) more")
+                            .font(.caption2).foregroundStyle(Viz.inkMuted).padding(.top, 6)
+                    }
+                }
+            }
+        }
+    }
+
+    private var interestCard: some View {
+        let rows = company.interestByPart
+        return Card("Parts you sell that people looked at",
+                    subtitle: "\(rows.reduce(0) { $0 + $1.views }) views and \(rows.reduce(0) { $0 + $1.carts }) add-to-cart clicks. Most carted first. Keep these in stock.") {
+            if rows.isEmpty {
+                EmptyHint(text: "No views recorded yet.")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(rows.prefix(15), id: \.id) { row in
+                        HStack(alignment: .firstTextBaseline) {
+                            BiText(text: row.name, font: .callout)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if row.carts > 0 {
+                                Pill(text: "\(row.carts) in cart", icon: "cart", color: Viz.series3)
+                            }
+                            Text("\(row.views) views").font(.caption.monospacedDigit())
+                                .foregroundStyle(Viz.inkSecondary)
+                                .frame(width: 70, alignment: .trailing)
+                            Text(Fmt.relative(row.lastSeen))
+                                .font(.caption2).foregroundStyle(Viz.inkMuted)
+                                .frame(width: 70, alignment: .trailing)
+                        }
+                        .padding(.vertical, 5)
+                        Divider().overlay(Viz.hairline)
+                    }
+                    if rows.count > 15 {
+                        Text("and \(rows.count - 15) more parts")
                             .font(.caption2).foregroundStyle(Viz.inkMuted).padding(.top, 6)
                     }
                 }
