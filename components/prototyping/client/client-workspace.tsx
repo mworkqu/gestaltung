@@ -28,7 +28,7 @@ import { cartLineIds, kitPlan } from "@/lib/prototyping/kit-plan";
 import { deriveClientSteps, needsWiring } from "@/lib/prototyping/client-steps";
 import { autoSetup } from "@/lib/prototyping/auto-electronics";
 import { hardRules } from "@/lib/prototyping/netlist";
-import { isAnalysed, type Spec } from "@/lib/prototyping/spec";
+import { asSpec, isAnalysed, type Spec } from "@/lib/prototyping/spec";
 import type { StoreCardPart } from "@/lib/store/catalog";
 import { createClient } from "@/lib/supabase/client";
 import type { Project, ProjectPart } from "@/lib/supabase/types";
@@ -102,7 +102,7 @@ export function ClientWorkspace({
   const findElectronics = useCallback(async () => {
     setFindState("working");
     try {
-      const setup = autoSetup({ route: project.build_route ?? null, spec: project.spec ?? null, brief: project.brief });
+      const setup = autoSetup({ route: project.build_route ?? null, spec: asSpec(project.spec), brief: project.brief });
       if (setup.needsRoute) {
         const { error } = await createClient().from("projects").update({ build_route: setup.route }).eq("id", project.id);
         if (error) throw new Error("route not saved");

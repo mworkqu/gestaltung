@@ -33,6 +33,7 @@ import { factFocus, looksLikeSchema } from "@/lib/prototyping/readiness";
 import {
   EMPTY_SPEC,
   aiConsentOf,
+  asSpec,
   answersOf,
   isAnalysed,
   mergeAnalysis,
@@ -149,7 +150,7 @@ export function IdeaStage({
     if (!turnstileActive(turnstileEnabled)) return;
     void getCurrentUser().then((u) => setGuest(isGuest(u)));
   }, [turnstileEnabled]);
-  const spec = project.spec ?? null;
+  const spec = asSpec(project.spec);
   // Before the first analysis with an outside provider, the client must agree
   // to send their brief there (audit #10). The rules reader never leaves our
   // server, so it asks nothing.

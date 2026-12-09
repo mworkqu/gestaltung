@@ -28,7 +28,7 @@ import { hardRules, type ProjectNetlist } from "@/lib/prototyping/netlist";
 import { loadExamplePhotos } from "@/lib/prototyping/example-photos";
 import { plainComponentLabels, plainNetLabels, plainPartName, plainPinLabel, type PlainWords } from "@/lib/prototyping/plain-names";
 import { safetyNote } from "@/lib/prototyping/plain-safety";
-import { setFact, EMPTY_SPEC, type Spec } from "@/lib/prototyping/spec";
+import { asSpec, setFact, EMPTY_SPEC, type Spec } from "@/lib/prototyping/spec";
 import { renderWiring, wiringProducts, type WiringProduct } from "@/lib/prototyping/wiring-svg";
 import type { Project, ProjectPatch } from "@/lib/supabase/types";
 import { asLocale } from "@/lib/locale";
@@ -117,12 +117,12 @@ export function ClientWiring({
     setBusy(true);
     try {
       // Board and power are chosen for the client, in one write, before drawing.
-      const setup = autoSetup({ route: project.build_route ?? null, spec: project.spec ?? null, brief: project.brief });
+      const setup = autoSetup({ route: project.build_route ?? null, spec: asSpec(project.spec), brief: project.brief });
       if (setup.needsRoute || setup.needsPower) {
         const changes: ProjectPatch = {};
         if (setup.needsRoute) changes.build_route = setup.route;
         if (setup.needsPower) {
-          const next: Spec = setFact(project.spec ?? EMPTY_SPEC, { id: "power", label: "Power" }, setup.power);
+          const next: Spec = setFact(asSpec(project.spec) ?? EMPTY_SPEC, { id: "power", label: "Power" }, setup.power);
           changes.spec = next;
         }
         const { error } = await patchProject(changes);

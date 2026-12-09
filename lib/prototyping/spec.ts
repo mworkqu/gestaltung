@@ -149,12 +149,40 @@ export function nextOpenQuestion(spec: Spec | null | undefined): Question | null
 export const EMPTY_SPEC: Spec = { summary: "", rows: [], questions: [], confirmed: false, provider: "", fallback: null };
 
 /**
+ * A stored projects.spec as a whole Spec. The column is jsonb, so a row
+ * written by an older code path can be missing fields this type requires: a
+ * project started from the chat whose spec held only `aiConsent` crashed the
+ * whole workspace on `spec.rows.length` (seen live 2026-12-09). Every reader
+ * of the column goes through here, so a short object costs a default instead
+ * of a blank page, and what it does hold (the consent above all) survives.
+ */
+export function asSpec(stored: Partial<Spec> | null | undefined): Spec | null {
+  if (!stored) return null;
+  return {
+    ...stored,
+    summary: typeof stored.summary === "string" ? stored.summary : "",
+    rows: Array.isArray(stored.rows) ? stored.rows : [],
+    questions: Array.isArray(stored.questions) ? stored.questions : [],
+    confirmed: Boolean(stored.confirmed),
+    provider: typeof stored.provider === "string" ? stored.provider : "",
+    fallback: stored.fallback ?? null,
+  };
+}
+
+/**
  * True once a reader has filled the spec. A spec holding only the AI consent
  * (a project started from the chat, P1-11 / CC-1, or the chat's own consent)
- * has not been analysed yet.
+ * has not been analysed yet. Tolerates a short stored object itself, so a
+ * caller that skipped asSpec cannot bring a page down.
  */
 export function isAnalysed(spec: Spec | null | undefined): spec is Spec {
-  return !!spec && (Boolean(spec.provider) || spec.rows.length > 0 || spec.questions.length > 0 || Boolean(spec.summary));
+  if (!spec) return false;
+  return (
+    Boolean(spec.provider) ||
+    (spec.rows?.length ?? 0) > 0 ||
+    (spec.questions?.length ?? 0) > 0 ||
+    Boolean(spec.summary)
+  );
 }
 
 /** The client sets a fact, from the spec sheet or from a question. */

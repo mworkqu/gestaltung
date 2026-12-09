@@ -12,7 +12,7 @@ import type { Json, TableRow } from "@/lib/supabase/db";
 import { BUILD_ROUTES, type BuildRoute } from "./analysis";
 import type { ProjectBom } from "./bom-types";
 import type { ProjectNetlist } from "./netlist";
-import type { Spec } from "./spec";
+import { asSpec, type Spec } from "./spec";
 
 type JsonObject = { [key: string]: Json | undefined };
 
@@ -22,7 +22,8 @@ function isJsonObject(v: Json | null | undefined): v is JsonObject {
 
 /** projects.spec as the app's Spec; null when unset or not an object. */
 export function readSpec(v: Json | null | undefined): Spec | null {
-  return isJsonObject(v) ? (v as Spec) : null;
+  // asSpec fills the fields a short stored object is missing (see spec.ts).
+  return isJsonObject(v) ? asSpec(v as Partial<Spec>) : null;
 }
 
 /** projects.bom as the app's ProjectBom; null when unset or not an object. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Analysis } from "./analysis";
-import { aiConsentOf, hasAiConsent, mergeAnalysis, nextOpenQuestion, setFact, type Spec } from "./spec";
+import { aiConsentOf, asSpec, hasAiConsent, isAnalysed, mergeAnalysis, nextOpenQuestion, setFact, type Spec } from "./spec";
 
 const consent = { at: "2026-09-26T10:00:00.000Z", destination: "Google Gemini" };
 
@@ -131,5 +131,59 @@ describe("nextOpenQuestion", () => {
   it("counts 'not decided yet' as an answer", () => {
     const answered = setFact(spec(["power"]), { id: "power", label: "power" }, null);
     expect(nextOpenQuestion(answered)).toBeNull();
+  });
+});
+
+// A project started from the chat stored a spec holding only the AI consent,
+// with no rows and no questions. Reading it crashed the whole workspace on
+// `spec.rows.length` (live, 2026-12-09), so a short stored object must read
+// as a whole spec and must never throw.
+describe("asSpec", () => {
+  const stored = { aiConsent: consent } as Partial<Spec>;
+
+  it("is null for no stored value", () => {
+    expect(asSpec(null)).toBe(null);
+    expect(asSpec(undefined)).toBe(null);
+  });
+
+  it("fills the missing fields of a consent-only spec", () => {
+    expect(asSpec(stored)).toEqual({
+      summary: "",
+      rows: [],
+      questions: [],
+      confirmed: false,
+      provider: "",
+      fallback: null,
+      aiConsent: consent,
+    });
+  });
+
+  it("keeps what the stored spec does hold", () => {
+    const full: Spec = { ...baseSpec, summary: "a lamp", confirmed: true, rows: [{ id: "quantity", label: "Quantity", value: "2", source: "you", edited: true }] };
+    expect(asSpec(full)).toEqual(full);
+  });
+
+  it("replaces a non-array rows or questions value", () => {
+    const bad = { rows: null, questions: "none" } as unknown as Partial<Spec>;
+    expect(asSpec(bad)).toMatchObject({ rows: [], questions: [] });
+  });
+
+  it("makes a consent-only spec usable by setFact", () => {
+    const next = setFact(asSpec(stored)!, { id: "quantity", label: "Quantity" }, "2");
+    expect(next.rows).toEqual([{ id: "quantity", label: "Quantity", value: "2", source: "you", edited: true }]);
+    expect(next.aiConsent).toEqual(consent);
+  });
+});
+
+describe("isAnalysed", () => {
+  it("is false for a consent-only spec, stored short or filled out", () => {
+    expect(isAnalysed({ aiConsent: consent } as unknown as Spec)).toBe(false);
+    expect(isAnalysed(asSpec({ aiConsent: consent }))).toBe(false);
+    expect(isAnalysed(null)).toBe(false);
+  });
+
+  it("is true once a reader filled it", () => {
+    expect(isAnalysed(baseSpec)).toBe(true);
+    expect(isAnalysed({ ...baseSpec, provider: "", summary: "a lamp" })).toBe(true);
   });
 });

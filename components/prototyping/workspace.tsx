@@ -51,7 +51,7 @@ import { ProjectUnavailable } from "@/components/projects/project-unavailable";
 import { CartIcon } from "@/components/parts/cart-icon";
 import { CIRCUIT_FOCUS, looksLikeSchema, projectReadiness, type Requirement } from "@/lib/prototyping/readiness";
 import { disciplineOf, isConcept, isMakeable } from "@/lib/prototyping/parts";
-import { EMPTY_SPEC, rowOf, setFact } from "@/lib/prototyping/spec";
+import { asSpec, EMPTY_SPEC, rowOf, setFact } from "@/lib/prototyping/spec";
 import type { Spec } from "@/lib/prototyping/spec";
 import { projectBoards } from "@/lib/prototyping/footprints";
 import { circuitBomIds } from "@/lib/prototyping/netlist";
@@ -492,7 +492,7 @@ export function PrototypingWorkspace({
     );
   }
 
-  const spec = project.spec ?? null;
+  const spec = asSpec(project.spec);
   const routeAccepted = project.stages?.manufacturing === "complete";
   const tr = (k: string, p?: Record<string, string | number>) => t(k, p);
   const bom: ProjectBom | null = project.bom?.lines ? project.bom : null;

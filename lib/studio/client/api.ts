@@ -10,7 +10,7 @@ import { loadSupabase } from "@/lib/supabase/lazy";
 import { captchaHeaders, guestCaptchaToken } from "@/components/prototyping/guest-captcha";
 import { CAD_BUCKET } from "@/lib/design/constants";
 import { DEFAULT_PROJECT_NAME } from "@/lib/projects/create-from-chat";
-import { EMPTY_SPEC, hasAiConsent, type Spec } from "@/lib/prototyping/spec";
+import { asSpec, EMPTY_SPEC, hasAiConsent, type Spec } from "@/lib/prototyping/spec";
 import { STORE_CARD_COLUMNS, type StoreCardPart } from "@/lib/store/catalog";
 import type { EnclosureSpec, MechPart, Net, ProductSpec, StudioCheck, StudioComponent, StudioDoc } from "@/lib/studio/schema";
 import type { ProductMockOptions } from "@/lib/studio/geometry/protocol";
@@ -343,7 +343,7 @@ export function liveStudioApi(projectId: string): StudioApi {
 
     async giveConsent(destination) {
       const { data } = await (await db()).from("projects").select("spec").eq("id", projectId).maybeSingle();
-      const spec = ((data as { spec: Spec | null } | null)?.spec ?? EMPTY_SPEC) as Spec;
+      const spec = asSpec((data as { spec: Partial<Spec> | null } | null)?.spec) ?? EMPTY_SPEC;
       const { error } = await (await db())
         .from("projects")
         .update({ spec: { ...spec, aiConsent: { at: new Date().toISOString(), destination } } })
