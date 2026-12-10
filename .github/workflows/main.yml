@@ -79,6 +79,10 @@ jobs:
       # Leaves out the tests in e2e/KNOWN_FAILING.txt and e2e/NEEDS_LIVE_READS.txt
       # (playwright.config.ts). Both lists may only shrink; the counts are printed below.
       E2E_SKIP_KNOWN_FAILING: "1"
+      # The anonymous page-open count (lib/analytics/page-open.ts) POSTs to
+      # /api/open/* on every page. The e2e write guard rightly aborts that as a
+      # write, which fails the whole root suite. Off here only; live stays "all".
+      NEXT_PUBLIC_PAGE_OPEN_SIGNAL: "off"
     steps:
       - uses: actions/checkout@v5
 
