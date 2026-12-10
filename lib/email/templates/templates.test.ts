@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { escapeHtml } from "@/lib/email";
 import { NOTIFICATION_KINDS, renderNotification, samplePayload, type NotificationKind, type NotificationLinks } from "./index";
-import { creditCount, formatDate } from "./layout";
+import { formatDate } from "./layout";
 
 const links: NotificationLinks = {
   siteUrl: "https://gestaltung360.com",
@@ -88,48 +88,56 @@ describe.each(NOTIFICATION_KINDS)("%s", (kind) => {
 });
 
 describe("credits_order_delivered", () => {
-  it("EN: order number and counts, with singular/plural", () => {
+  it("EN: thank-you with the order number", () => {
     const o = renderNotification("credits_order_delivered", { locale: "en", payload: payloads.credits_order_delivered, links });
-    expect(o.text).toContain("Congratulations — your order #A1B2C3D4 earned you 3 circuit credits and 1 CAD credit.");
+    expect(o.subject).toBe("Thank you for your order #A1B2C3D4");
+    expect(o.text).toContain("Your order #A1B2C3D4 has been delivered.");
+    expect(o.text).toContain("You can keep designing your next project any time.");
     expect(o.html).toContain("#A1B2C3D4");
     expect(o.text).toContain(links.projectsUrl);
-    const one = renderNotification("credits_order_delivered", {
-      locale: "en",
-      payload: { order_short: "Z9", circuit_credits: 1, cad_credits: 2 },
-      links,
-    });
-    expect(one.text).toContain("1 circuit credit and 2 CAD credits.");
   });
 
-  it("defaults to 3 and 1 when the numbers are missing", () => {
-    const o = renderNotification("credits_order_delivered", { locale: "en", payload: { order_short: "Q1" }, links });
-    expect(o.text).toContain("3 circuit credits and 1 CAD credit");
+  it("EN: no order number", () => {
+    const o = renderNotification("credits_order_delivered", { locale: "en", payload: {}, links });
+    expect(o.subject).toBe("Thank you for your order");
+    expect(o.text).toContain("Your order has been delivered.");
   });
 
-  it("AR: order number and number agreement", () => {
+  it("AR: order number and thank-you", () => {
     const o = renderNotification("credits_order_delivered", { locale: "ar", payload: payloads.credits_order_delivered, links });
-    expect(o.text).toContain("A1B2C3D4");
-    expect(o.text).toContain("3 أرصدة مخططات التوصيل");
-    expect(o.text).toContain("رصيد نموذج ثلاثي الأبعاد واحدًا");
+    expect(o.subject).toBe("شكرًا لطلبك رقم A1B2C3D4");
+    expect(o.text).toContain("تم تسليم طلبك رقم A1B2C3D4.");
   });
 });
 
 describe("credits_admin_grant", () => {
-  it("EN: amount and note", () => {
+  it("EN: positive amount with a note", () => {
     const o = renderNotification("credits_admin_grant", { locale: "en", payload: payloads.credits_admin_grant, links });
-    expect(o.text).toContain("You received 5 circuit credits: Bank transfer 100 QAR");
-    expect(o.subject).toBe("You received 5 circuit credits");
+    expect(o.subject).toBe("Your account has been updated");
+    expect(o.text).toContain("We have updated your account: Bank transfer 100 QAR");
+    expect(o.text).toContain("You can continue designing your projects on Gestaltung360 now.");
+  });
+
+  it("EN: negative amount", () => {
+    const o = renderNotification("credits_admin_grant", { locale: "en", payload: { amount: -2, note: "Correction" }, links });
+    expect(o.subject).toBe("Your account has been adjusted");
+    expect(o.text).toContain("We have adjusted your account: Correction");
+    expect(o.text).toContain("If you have a question about it, message us on WhatsApp.");
   });
 
   it("EN: omits the colon when the note is empty", () => {
-    const o = renderNotification("credits_admin_grant", { locale: "en", payload: { amount: 1, credit_kind: "cad", note: "  " }, links });
-    expect(o.text).toContain("You received 1 CAD credit.");
-    expect(o.text).not.toContain("credit:");
+    const o = renderNotification("credits_admin_grant", { locale: "en", payload: { amount: 1, note: "  " }, links });
+    expect(o.text).toContain("We have updated your account.");
+    expect(o.text).not.toContain("account:");
   });
 
   it("AR: amount and note", () => {
     const o = renderNotification("credits_admin_grant", { locale: "ar", payload: payloads.credits_admin_grant, links });
-    expect(o.text).toContain("حصلت على 5 أرصدة مخططات التوصيل: Bank transfer 100 QAR");
+    expect(o.subject).toBe("تم تحديث حسابك");
+    expect(o.text).toContain("حدّثنا حسابك: Bank transfer 100 QAR");
+    const neg = renderNotification("credits_admin_grant", { locale: "ar", payload: { amount: -1 }, links });
+    expect(neg.subject).toBe("تم تعديل حسابك");
+    expect(neg.text).toContain("أجرينا تعديلًا على حسابك.");
   });
 
   it("escapes a malicious note", () => {
@@ -166,21 +174,20 @@ describe("first_project", () => {
 });
 
 describe("first_circuit", () => {
-  it("explains the credits and shows balances when present", () => {
+  it("says the circuit is drawn and points to the project, with no balances", () => {
     const en = renderNotification("first_circuit", { locale: "en", payload: payloads.first_circuit, links });
     expect(en.text).toContain("Your first circuit is ready.");
-    expect(en.text).toContain("used 1 circuit credit");
-    expect(en.text).not.toContain("was free");
-    expect(en.text).not.toMatch(/first circuit[^.]*free/i);
-    expect(en.text).toContain("Circuit credits: 2");
-    expect(en.text).toContain("CAD credits: 1");
+    expect(en.text).toContain("The circuit for “Plant monitor” is drawn.");
+    expect(en.text).toContain("Open your project to see the wiring and the parts list.");
+    expect(en.text).not.toContain("Circuit credits:");
     const ar = renderNotification("first_circuit", { locale: "ar", payload: payloads.first_circuit, links });
-    expect(ar.text).toContain("أرصدة مخططات التوصيل: 2");
+    expect(ar.text).toContain("تم رسم دائرة مشروعك «Plant monitor».");
+    expect(ar.text).toContain("افتح مشروعك لترى التوصيلات وقائمة القطع.");
   });
 
-  it("omits the balance lines when the payload has none", () => {
-    const o = renderNotification("first_circuit", { locale: "en", payload: { project_name: "X" }, links });
-    expect(o.text).not.toContain("Circuit credits:");
+  it("falls back to a nameless sentence", () => {
+    const o = renderNotification("first_circuit", { locale: "en", payload: { project_name: "" }, links });
+    expect(o.text).toContain("Your circuit is drawn.");
   });
 
   it("escapes a malicious project name", () => {
@@ -227,20 +234,6 @@ describe("samplePayload", () => {
 });
 
 describe("helpers", () => {
-  it("creditCount: English plurals", () => {
-    expect(creditCount(1, "circuit", "en")).toBe("1 circuit credit");
-    expect(creditCount(0, "cad", "en")).toBe("0 CAD credits");
-    expect(creditCount(3, "cad", "en")).toBe("3 CAD credits");
-  });
-
-  it("creditCount: Arabic agreement", () => {
-    expect(creditCount(1, "circuit", "ar", "gen")).toBe("رصيد مخطط توصيل واحد");
-    expect(creditCount(2, "circuit", "ar", "nom")).toBe("رصيدا مخطط توصيل");
-    expect(creditCount(2, "cad", "ar", "acc")).toBe("رصيدي نموذج ثلاثي الأبعاد");
-    expect(creditCount(5, "circuit", "ar")).toBe("5 أرصدة مخططات التوصيل");
-    expect(creditCount(12, "circuit", "ar")).toBe("12 رصيد مخططات التوصيل");
-  });
-
   it("formatDate: Qatar time, Latin digits, null on junk", () => {
     expect(formatDate("2026-11-02T10:00:00Z", "en")).toBe("2 November 2026");
     expect(formatDate("2026-11-02T10:00:00Z", "ar")).toMatch(/^2 .+ 2026$/);
@@ -259,7 +252,7 @@ describe("order status emails", () => {
     ratingUrls: RATE,
   };
 
-  it.each(ORDER_KINDS)("%s: order number, order link, no unsubscribe, no credits block", (kind) => {
+  it.each(ORDER_KINDS)("%s: order number, order link, no unsubscribe", (kind) => {
     for (const locale of LOCALES) {
       const o = renderNotification(kind, { locale, payload: payloads[kind], links: orderLinks });
       expect(o.subject).toContain("1a2b3c4d");
@@ -267,7 +260,6 @@ describe("order status emails", () => {
       expect(o.text).toContain(orderLinks.orderUrl!);
       expect(o.text).not.toContain(locale === "ar" ? "إلغاء الاشتراك" : "Unsubscribe");
       expect(o.html).not.toContain("/api/notifications/unsubscribe");
-      expect(o.text).not.toContain(locale === "ar" ? "كيف تستخدم أرصدتك" : "How to use your credits");
       expect(o.text).toContain(locale === "ar" ? "لأنك طلبت من" : "because you placed an order");
     }
   });
@@ -342,11 +334,34 @@ describe("discount_ready dated from the earn day", () => {
       links,
     });
     expect(o.text).toContain("valid until 31 October 2026");
-    expect(o.text).toContain("from the day you earned the credit (1 October 2026)");
+    expect(o.text).toContain("from 1 October 2026");
   });
 
   it("derives valid_until from earned_at + 30 days when missing", () => {
     const o = renderNotification("discount_ready", { locale: "en", payload: { earned_at: "2026-10-01T09:00:00Z" }, links });
     expect(o.text).toContain("valid until 31 October 2026");
+  });
+});
+
+describe("no credit wording anywhere a customer can read it", () => {
+  // URLs are links, not copy (the unsubscribe link carries ?token=), so they are stripped first.
+  const BANNED = [/credit/i, /token/i, /رصيد/, /أرصدة/];
+  const orderLinks: NotificationLinks = {
+    ...links,
+    orderUrl: `https://gestaltung360.com/en/orders/${ORDER}`,
+  };
+  const noUrls = (text: string) => text.replace(/https?:\/\/\S+/g, "");
+  const strip = (html: string) => html.replace(/<title>[\s\S]*?<\/title>/, "").replace(/<[^>]+>/g, " ");
+
+  it.each(NOTIFICATION_KINDS)("%s (EN and AR)", (kind) => {
+    const full = { ...samplePayload(kind), ...payloads[kind], earned_at: "2026-10-01", valid_until: "2026-10-31" };
+    for (const locale of LOCALES) {
+      for (const payload of [full, {}]) {
+        const o = renderNotification(kind, { locale, payload, links: orderLinks });
+        for (const s of [o.subject, noUrls(o.text), strip(o.html)]) {
+          for (const re of BANNED) expect(s).not.toMatch(re);
+        }
+      }
+    }
   });
 });

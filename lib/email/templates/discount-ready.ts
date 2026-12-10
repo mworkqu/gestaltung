@@ -1,7 +1,7 @@
-// Email: QAR 20 (or more) off the next order from credits the user spent
-// (redeem_credits at checkout applies it, capped at the goods subtotal).
+// Email: QAR 20 (or more) off the next order (redeem_credits at checkout
+// applies it, capped at the goods subtotal).
 // payload: { ref, amount_qar, valid_until, earned_at }. The window is dated
-// from the day the credit was EARNED (0053); discountWindow() in
+// from the day it was EARNED (0053); discountWindow() in
 // lib/notifications/decide.ts reads it (valid_until, else earned_at + 30 days)
 // — the same function the drainer uses to skip an expired one.
 
@@ -23,8 +23,8 @@ export function render({ locale, payload, links }: RenderArgs): Rendered {
       subject: `خصم ${money} على طلبك القادم`,
       headline: until ? `لديك خصم ${money} على طلبك القادم، صالح حتى ${until}.` : `لديك خصم ${money} على طلبك القادم.`,
       paragraphs: [
-        "الخصم يأتي من الأرصدة التي استخدمتها. يظهر عند إتمام الطلب في المتجر ويُطبَّق حتى قيمة القطع في طلبك (دون الشحن).",
-        ...(earned ? [`يُحسب الخصم لمدة ${REDEEM_DAYS} يومًا من يوم حصولك على الرصيد (${earned}).`] : []),
+        "هذا الخصم شكر لك على التصميم معنا. يظهر عند إتمام الطلب في المتجر ويُطبَّق حتى قيمة القطع في طلبك (دون الشحن).",
+        ...(earned ? [`يسري الخصم لمدة ${REDEEM_DAYS} يومًا ابتداءً من ${earned}.`] : []),
       ],
       cta: { label: "تسوّق من المتجر", url: links.storeUrl },
     });
@@ -35,8 +35,8 @@ export function render({ locale, payload, links }: RenderArgs): Rendered {
     subject: `${money} off your next order`,
     headline: until ? `You have ${money} off your next order, valid until ${until}.` : `You have ${money} off your next order.`,
     paragraphs: [
-      "The discount comes from the credits you used. It shows at checkout in the store and is applied up to the value of the goods in your order (shipping excluded).",
-      ...(earned ? [`It lasts ${REDEEM_DAYS} days from the day you earned the credit (${earned}).`] : []),
+      "It is a thank-you for designing with us. It shows at checkout in the store and is applied up to the value of the goods in your order (shipping excluded).",
+      ...(earned ? [`It lasts ${REDEEM_DAYS} days from ${earned}.`] : []),
     ],
     cta: { label: "Shop in the store", url: links.storeUrl },
   });

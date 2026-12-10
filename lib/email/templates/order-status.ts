@@ -1,7 +1,7 @@
 // Emails: a store order changed status (0053 trigger part_orders_notify_status
 // → kinds order_confirmed / order_paid / order_sourcing / order_shipped /
-// order_delivered / order_cancelled). Transactional: no unsubscribe link, no
-// credits block. The delivered email carries the one-tap rating row.
+// order_delivered / order_cancelled). Transactional: no unsubscribe link.
+// The delivered email carries the one-tap rating row.
 // payload: { ref, order_id, order_short, status, note, total_qar, payment_method } — all optional.
 
 import { buildEmail, num, qar, str, type NotificationLocale, type RenderArgs, type Rendered } from "./layout";
@@ -118,7 +118,6 @@ export function orderStatusRenderer(status: OrderEmailStatus) {
         status === "delivered" && scores.length === 5
           ? { question: l.rate, options: scores.map((url, i) => ({ label: String(i + 1), url })) }
           : undefined,
-      howTo: false,
       orderEmail: true,
     });
   };
