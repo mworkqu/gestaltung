@@ -86,6 +86,16 @@ else
   say "lockfile unchanged — skipping npm ci"
 fi
 
+# Drop the previous build's generated route types first. The checkout's tsconfig
+# includes `.next/types/**/*.ts`, and `next build` only APPENDS its own
+# `.next-build/types/**/*.ts` to that list (next/dist/lib/typescript/
+# writeConfigurationDefaults.js pushes, it never replaces), so the old
+# declarations are type-checked too. One left behind by a page this commit
+# deleted imports a file that is gone, and the build fails on code that no
+# longer exists. These are build-time declarations only: the running server
+# does not read them, so removing them cannot disturb the live site.
+rm -rf "$LIVE/.next/types"
+
 say "building into .next-build (the running site keeps using .next)"
 rm -rf "$LIVE/.next-build"
 if ! (cd "$LIVE" && NODE_ENV=production NEXT_DIST_DIR=.next-build npm run build); then
