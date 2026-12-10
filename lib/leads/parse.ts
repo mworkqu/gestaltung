@@ -10,7 +10,9 @@ import { asLocale, type Locale } from "@/lib/locale";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { UUID_RE } from "@/lib/uuid";
 
-import { projectFiles, type ProjectFile } from "./project-files";
+import { briefLeadText, cleanAnswers, cleanUnderstanding } from "@/lib/brief/brief";
+
+import { BRIEF_MAX_FILE_BYTES, PROJECT_MAX_FILE_BYTES, projectFiles, type ProjectFile } from "./project-files";
 import { CONTACT_KINDS, sourceFor, type ContactKind, type LeadSourceDef } from "./sources";
 
 export const MAX_ITEMS = 60;
@@ -26,8 +28,12 @@ export type ParsedLead = {
   isQuote: boolean;
   isStudio: boolean;
   isPrint: boolean;
-  /** project_request: the idea is `message`, the attachments are `attachments`. */
+  /** project_request / project_brief: the idea (or the brief as text) is `message`, the attachments are `attachments`. */
   isProject: boolean;
+  /** project_brief: `message` is the whole brief rendered by lib/brief/brief.ts. */
+  isBrief: boolean;
+  /** The per-file size limit of this source's attachments (checked again against storage in createLead). */
+  fileMaxBytes: number;
   name: string;
   phone: string;
   email: string | null;
@@ -46,7 +52,7 @@ export type ParsedLead = {
   totalGrams: number;
   /** The raw `files` value; only createLead checks it against the caller's own folder. */
   files: unknown;
-  /** project_request only: the attachments whose path and size passed the checks (at most five). */
+  /** project_request / project_brief only: the attachments whose path and size passed the checks (at most five). */
   attachments: ProjectFile[];
 };
 
@@ -113,7 +119,14 @@ export function parseLead(raw: unknown): LeadParseResult {
   const isStudio = source === "studio_quote";
   const isPrint = source === "print_request";
   const isQuote = source === "bom_quote";
-  const isProject = source === "project_request";
+  const isBrief = source === "project_brief";
+  const isProject = source === "project_request" || isBrief;
+  const fileMaxBytes = isBrief ? BRIEF_MAX_FILE_BYTES : PROJECT_MAX_FILE_BYTES;
+  // project_brief: the structured answers are rendered here (English labels for
+  // staff), never taken as free text from the browser. Empty when the problem is.
+  const briefText = isBrief
+    ? briefLeadText(cleanAnswers(body.brief), cleanUnderstanding(body.understanding), asLocale(body.locale))
+    : "";
   const withItems = isQuote || isStudio || isPrint;
 
   const name = fields.name || (isStudio || isPrint ? "Design Studio visitor" : "");
@@ -125,7 +138,7 @@ export function parseLead(raw: unknown): LeadParseResult {
       : null;
 
   // A project request without the idea is an empty lead: the description is required.
-  if (!name || !fields.phone || (withItems && !items.length) || (isProject && !fields.message)) {
+  if (!name || !fields.phone || (withItems && !items.length) || (isProject && !isBrief && !fields.message) || (isBrief && !briefText)) {
     return { ok: false, code: "missing_fields", status: 422 };
   }
   // W2: the same rule every form checks before sending (lib/phone.ts) — a
@@ -134,7 +147,7 @@ export function parseLead(raw: unknown): LeadParseResult {
     return { ok: false, code: "invalid_phone", status: 422 };
   }
 
-  let message = fields.message || src.fallbackMessage;
+  let message = isBrief ? briefText : fields.message || src.fallbackMessage;
   if (contactKind && !message.toLowerCase().startsWith(contactKind.tag.toLowerCase())) {
     message = `${contactKind.tag}: ${message}`.slice(0, 4000);
   }
@@ -147,6 +160,8 @@ export function parseLead(raw: unknown): LeadParseResult {
       isStudio,
       isPrint,
       isProject,
+      isBrief,
+      fileMaxBytes,
       name,
       phone: fields.phone,
       email: fields.email,
@@ -159,7 +174,7 @@ export function parseLead(raw: unknown): LeadParseResult {
       note: fields.note,
       totalGrams: fields.totalGrams,
       files: body.files,
-      attachments: isProject ? projectFiles(body.files) : [],
+      attachments: isProject ? projectFiles(body.files, fileMaxBytes) : [],
     },
   };
 }

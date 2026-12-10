@@ -1,11 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useTranslations, useLocale } from "next-intl";
-import { UploadCloud, ArrowUpRight } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { FileUp } from "lucide-react";
 
-import { useRouter, Link } from "@/i18n/navigation";
-import { LogoMark } from "@/components/logo-mark";
+import { useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
 import { setPendingUpload } from "@/lib/design/pending-upload";
 import { ACCEPT_ATTR, ACCEPT_EXTENSIONS } from "@/lib/design/constants";
@@ -15,22 +14,14 @@ function extOf(name: string) {
   return name.split(".").pop()?.toLowerCase() ?? "";
 }
 
-// The homepage "custom manufacturing" panel, now an interactive drag-and-drop
-// zone. Picking or dropping a CAD file carries it to the public /design/quote
-// page (email/phone + method), keeping the blueprint aesthetic of the old box.
-export function DesignDropzone({ compact = false, hideExplore = false }: { compact?: boolean; hideExplore?: boolean }) {
-  const t = useTranslations("StoreLanding");
-  const tHero = useTranslations("Hero");
-  const locale = useLocale();
+// The upload box on /design. Picking or dropping a file carries it to the
+// public /design/quote page (contact details), where it is sent.
+export function DesignDropzone() {
+  const t = useTranslations("R.part");
   const router = useRouter();
-  const isRtl = locale === "ar";
   const inputRef = useRef<HTMLInputElement>(null);
-
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const mono = (extra = "") =>
-    cn(isRtl ? "font-sans" : "font-mono uppercase tracking-[0.18em]", extra);
 
   function accept(file: File | undefined) {
     if (!file) return;
@@ -45,17 +36,8 @@ export function DesignDropzone({ compact = false, hideExplore = false }: { compa
   }
 
   return (
-    <div className="flex flex-col justify-between gap-6">
-      {!compact && (
-        <div className={mono("text-[10px] text-faint")}>
-          <span>{t("customKicker")}</span>
-        </div>
-      )}
-
-      {/* Drop / browse well */}
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
+    <div className="flex flex-col gap-3">
+      <div
         onDragOver={(e) => {
           e.preventDefault();
           setDragging(true);
@@ -66,74 +48,35 @@ export function DesignDropzone({ compact = false, hideExplore = false }: { compa
           setDragging(false);
           accept(e.dataTransfer.files?.[0]);
         }}
-        aria-label={t("dropCta")}
         className={cn(
-          "neu-inset relative flex flex-1",
-          compact ? "min-h-[11rem]" : "min-h-[15rem]",
-          "cursor-pointer flex-col items-center justify-center overflow-hidden p-8 text-center transition",
-          dragging && "ring-2 ring-cobalt/60"
+          "flex flex-col items-center gap-2.5 rounded-2xl border-2 border-dashed border-[#B8C4D4] bg-white px-6 py-12 text-center transition-colors sm:py-14",
+          dragging && "border-signal bg-tint",
         )}
       >
-        <div aria-hidden className="bg-blueprint-grid absolute inset-0 opacity-70" />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-50"
-        >
-          <span className="absolute h-36 w-36 rounded-full border border-borderstrong" />
-          <span className="absolute h-52 w-52 rounded-full border border-dashed border-borderstrong/70" />
-        </div>
-
-        <div className="relative flex flex-col items-center">
-          <LogoMark className="h-16 w-16" title="" />
-          <p className={mono("mt-3 text-[10px] text-faint")}>{tHero("formats")}</p>
-
-          <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-heading">
-            <UploadCloud className="h-4 w-4 text-cobalt" strokeWidth={1.75} />
-            {t("dropCta")}
-          </span>
-          <span className="mt-1 text-xs text-cobalt">{t("dropBrowse")}</span>
-          <span className="mt-3 text-[10px] text-faint">{t("dropHint")}</span>
-        </div>
-      </button>
-
-      {/*
-        Outside the button, not inside it: a file input nested in a button is two
-        interactive controls in one (axe nested-interactive), and it had no
-        accessible name of its own (axe label, critical) - a screen-reader user
-        could not tell what the control uploads. The button above is the visible
-        control and opens this one; tabIndex -1 keeps it out of the tab order so
-        there is still only one stop.
-      */}
-      <input
-        ref={inputRef}
-        type="file"
-        accept={ACCEPT_ATTR}
-        aria-label={t("dropCta")}
-        tabIndex={-1}
-        onChange={(e) => {
-          accept(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-        className="sr-only"
-      />
-
-      <div className="space-y-3">
-        {error ? (
-          <p className="text-sm font-medium text-destructive">{error}</p>
-        ) : (
-          <p className="text-sm leading-relaxed text-body">{t("dropText")}</p>
-        )}
-        {/* hideExplore: on /design itself (v2) this link would point at the page you are on. */}
-        {!hideExplore && (
-          <Link
-            href="/design"
-            className="inline-flex items-center gap-1 text-sm font-semibold text-cobalt hover:text-cobalt-hover max-md:min-h-11"
-          >
-            {t("dropExplore")}
-            <ArrowUpRight className={cn("h-4 w-4", isRtl && "-scale-x-100")} />
-          </Link>
-        )}
+        <FileUp className="h-7 w-7 text-navy" strokeWidth={1.8} aria-hidden />
+        <p className="text-lg font-semibold text-navy">{t("dropTitle")}</p>
+        <p className="g-muted">{t("dropFormats")}</p>
+        <button type="button" onClick={() => inputRef.current?.click()} className="g-btn-primary mt-2">
+          {t("dropChoose")}
+        </button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept={ACCEPT_ATTR}
+          aria-label={t("dropChoose")}
+          tabIndex={-1}
+          onChange={(e) => {
+            accept(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+          className="sr-only"
+        />
       </div>
+      {error && (
+        <p role="alert" className="text-sm font-medium text-red-600">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

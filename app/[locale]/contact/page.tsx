@@ -63,7 +63,7 @@ export default async function ContactPage({
       </section>
 
       {/* "Build this for me": the first thing on the page for anyone with an
-          idea or a file. One button to the /order form (idea, files, WhatsApp). */}
+          idea or a file. One button to the project brief (/projects/new). */}
       <section className="neu animate-fade-up flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
         <div className="flex min-w-0 items-start gap-4">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-cobalt shadow-neu-sm">
@@ -76,7 +76,7 @@ export default async function ContactPage({
         </div>
         <TrackClick event="path_chosen" params={{ path: "order" }}>
           <Button asChild size="lg" className="w-full shrink-0 rounded-full sm:h-14 sm:w-auto sm:px-9 sm:text-base">
-            <Link href="/order">{t("orderCta")}</Link>
+            <Link href="/projects/new">{t("orderCta")}</Link>
           </Button>
         </TrackClick>
       </section>

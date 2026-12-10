@@ -144,9 +144,6 @@ export default async function HowItWorksPage({ params }: { params: Promise<{ loc
               </li>
             ))}
           </ol>
-
-          {/* What a guest can do before signing up (idea tool only). */}
-          {key === "idea" && <p className="text-sm text-mutedtext">{t("ideaLimits")}</p>}
         </section>
       ))}
 

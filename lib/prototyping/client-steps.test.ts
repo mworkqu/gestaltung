@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clientAlternatives, deriveClientSteps, needsWiring, wiringCostKind, type ClientStepFacts } from "./client-steps";
+import { clientAlternatives, deriveClientSteps, needsWiring, type ClientStepFacts } from "./client-steps";
 
 const base: ClientStepFacts = { analysed: false, hasParts: false, partsHandled: false, needsWiring: true, wiringDone: false };
 const ids = (f: ClientStepFacts) => deriveClientSteps(f).map((s) => `${s.id}:${s.status}`);
@@ -43,20 +43,6 @@ describe("needsWiring", () => {
     expect(needsWiring({ electronicsActive: true, hasElectronicsLines: false, hasNetlist: false })).toBe(true);
     expect(needsWiring({ electronicsActive: false, hasElectronicsLines: true, hasNetlist: false })).toBe(true);
     expect(needsWiring({ electronicsActive: false, hasElectronicsLines: false, hasNetlist: true })).toBe(true);
-  });
-});
-
-describe("wiringCostKind (never claims free when it is not)", () => {
-  it("free only when the database says the step costs nothing (admin)", () => {
-    expect(wiringCostKind({ cost: "none" })).toBe("free");
-  });
-  it("a credit for a user, and for anything unknown", () => {
-    expect(wiringCostKind({ cost: "credit" })).toBe("credit");
-    expect(wiringCostKind({ cost: "included" })).toBe("credit");
-    expect(wiringCostKind({ cost: null })).toBe("credit");
-    expect(wiringCostKind(null)).toBe("credit");
-    expect(wiringCostKind(undefined)).toBe("credit");
-    expect(wiringCostKind({ cost: "free" })).toBe("credit");
   });
 });
 

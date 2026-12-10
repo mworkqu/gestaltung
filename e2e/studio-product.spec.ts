@@ -3,7 +3,7 @@ import path from "node:path";
 
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, expectLocale, expectNoHorizontalOverflow, LOCALES, msg, msgf, test, type Loc } from "./fixtures";
+import { expect, expectLocale, expectNoHorizontalOverflow, LOCALES, msg, test, type Loc } from "./fixtures";
 
 // P5-16 Phase 2b — the real product in the Studio, on the TEST-ONLY fixture
 // /{locale}/e2e-fixtures/studio?product=1&idea=<key>: the five acceptance ideas
@@ -151,7 +151,7 @@ test("studio product: Try another gives different designs [en]", async ({ page }
   }).toPass({ timeout: 30_000 });
 });
 
-test("studio product: guest limit, fallback, out of credits, engineer view [en]", async ({ page }, info) => {
+test("studio product: guest limit, fallback, design limit, engineer view [en]", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "once is enough");
   test.setTimeout(150_000);
   // Guest limit: no design builds left today.
@@ -161,13 +161,15 @@ test("studio product: guest limit, fallback, out of credits, engineer view [en]"
   // The pipeline fails → the template enclosure flow (never a blank screen).
   await page.goto("/en/e2e-fixtures/studio?product=1&idea=plant_waterer&step=enclosure&productfail=1");
   await expect(page.getByTestId("studio-product-fallback")).toBeVisible({ timeout: 40_000 });
-  await expect(page.getByRole("button", { name: msgf("en", "Studio", "drawItCredit", { n: 1 }) })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: msg("en", "R.limit", "drawIt") })).toBeVisible({ timeout: 20_000 });
 
-  // Out of credits → the usual AccessNote; nothing opens.
+  // Design limit reached → the calm limit note; nothing opens.
   await page.goto("/en/e2e-fixtures/studio?product=1&idea=plant_waterer&step=enclosure&unlock=no_credits");
   await pictures(page);
   await page.getByTestId("studio-create-cad").click();
-  await expect(page.getByText(msg("en", "Credits", "blockedNoCad"))).toBeVisible();
+  // The calm limit state: no balance, no price, no buy button; one WhatsApp action.
+  await expect(page.getByTestId("design-limit-note")).toContainText(msg("en", "R.limit", "title"));
+  await expect(page.getByTestId("design-limit-contact")).toHaveAttribute("href", /wa\.me/);
   await expect(page.locator("canvas")).toHaveCount(0);
 
   // Engineer view (super_admin only).

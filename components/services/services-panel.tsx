@@ -3,7 +3,7 @@
 // Engineer services on the Engineering page (0092): each card shows the
 // server's quote (components, wires, hours) BEFORE payment, then opens a
 // Fawran payment (POST /api/billing/service). Approval opens the job, which
-// then shows in the project's jobs list. Copy: "Services" + "Tokens" namespaces.
+// then shows in the project's jobs list. Copy: "Services" (+ the checkout's "Tokens" and "R.limit").
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";

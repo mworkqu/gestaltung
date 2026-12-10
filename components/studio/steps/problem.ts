@@ -11,7 +11,7 @@ export function problemKey(r: { status: number; error: string }): StudioProblemK
   return "failed";
 }
 
-/** Credit refusals the AccessNote explains (sign in / buy credits). */
+/** Refusals the AccessNote explains (sign in / design limit reached). */
 export function accessReason(r: { status: number; error: string }): "sign_in" | "no_credits" | null {
   if (r.status === 401 || r.error === "sign_in") return "sign_in";
   if (r.status === 402 || r.error === "no_credits") return "no_credits";

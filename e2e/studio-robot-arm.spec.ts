@@ -40,13 +40,12 @@ async function typeWhenHydrated(input: Locator, text: string) {
   }).toPass({ timeout: 15_000 });
 }
 
-/** Main button "Draw my wiring" (credit or free label), when the step has not drawn yet. */
+/** Main button "Draw my wiring" (no cost shown), when the step has not drawn yet. */
 async function draw(page: Page, locale: Loc) {
-  const credit = page.getByRole("button", { name: msg(locale, "Studio", "wiringDrawCredit") });
-  const free = page.getByRole("button", { name: msg(locale, "Studio", "wiringDrawFree") });
+  const button = page.getByRole("button", { name: msg(locale, "R.limit", "drawWiring") });
   const tabs = page.getByTestId("studio-wiring-tabs");
-  await expect(credit.or(free).or(tabs).first()).toBeVisible({ timeout: 20_000 });
-  if (!(await tabs.isVisible())) await ((await credit.isVisible()) ? credit : free).click();
+  await expect(button.or(tabs).first()).toBeVisible({ timeout: 20_000 });
+  if (!(await tabs.isVisible())) await button.click();
   await expect(tabs).toBeVisible({ timeout: 20_000 });
 }
 

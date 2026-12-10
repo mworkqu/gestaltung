@@ -316,7 +316,6 @@ export default function CheckoutClient() {
           toConfirm={toConfirm}
           kitDiscountQar={kitDiscountQar}
           creditQar={creditQar}
-          creditExpiry={credits?.next_expiry ?? null}
           hasCredits={Boolean(credits)}
           tier={tier}
           doSplit={doSplit}

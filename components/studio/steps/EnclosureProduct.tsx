@@ -9,32 +9,30 @@
 //    it; "Try another" asks for different designs. While they are made the
 //    only words are "Designing… / Checking… / Polishing…" — never a score.
 //  * Before "Create my CAD" the page has pictures only: no 3D view, no model,
-//    no STL. "Create my CAD (1 credit)" spends the CAD credit exactly like the
-//    enclosure did (sign in / out of credits → the usual AccessNote); then the
+//    no STL. "Create my CAD" spends the CAD allowance on the server exactly like
+//    the enclosure did (sign in / limit reached → the usual AccessNote); then the
 //    interactive viewer opens in the same scene, with "Take it apart" (bodies +
 //    electronics), the finishes and "Share a picture".
 //  * Guests: after today's free designs, "Sign in to see more designs" (W1
 //    return path). super_admin also gets the Engineer view.
 //  * The 3D engine (three + R3F + the viewer) downloads only after "Create my CAD"
-//    succeeded (owner 2026-10-11). A visitor who CAN open it (enough CAD credits,
+//    succeeded (owner 2026-10-11). A visitor who CAN open it (allowance left,
 //    or super_admin) gets it prefetched while the browser is idle on this step;
-//    no credits / not signed in = never fetched. The animated loader covers the
+//    limit reached / not signed in = never fetched. No costs or balances are
+//    shown (owner, Dec 2026). The animated loader covers the
 //    pictures being made and the engine + model opening.
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Coins, Layers, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { Layers, Loader2, RefreshCw, Sparkles } from "lucide-react";
 
 import { AccessNote } from "@/components/credits/access-note";
-import { cadSessionCharge } from "@/lib/credits/cad-cost";
 import { AuthReturnLink } from "@/components/auth/auth-return-link";
 import { ProductViewer, ProductViewerLoading, preloadProductViewer } from "@/components/studio/viewer/ProductViewerLazy";
 import type { ViewerApi } from "@/components/studio/viewer/types";
 import { track } from "@/lib/analytics";
 import { creditsChanged, useCanUse } from "@/lib/credits/client/use-credits";
-import type { TokenInfo } from "@/lib/studio/client/api";
-import { regenCost } from "@/lib/studio/tiers";
-import { Link } from "@/i18n/navigation";
+import { DesignLimitNote } from "@/components/design-limit-note";
 import { STEP_ACCENT } from "@/lib/studio/palette";
 import { FINISHES, type Finish, type StudioDoc, type StudioProduct } from "@/lib/studio/schema";
 import { cn } from "@/lib/utils";
@@ -71,6 +69,7 @@ export function EnclosureProduct({
   onNext: () => void;
 }) {
   const t = useTranslations("Studio");
+  const tl = useTranslations("R.limit");
   const { getPart } = useStudioLibrary();
   const { locale } = ctx;
   const access = useCanUse("cad", ctx.api.mode === "live" ? ctx.projectId : null);
@@ -81,7 +80,6 @@ export function EnclosureProduct({
   const [explode, setExplode] = useState(0);
   const viewer = useRef<ViewerApi | null>(null);
   const [feedback, setFeedback] = useState("");
-  const [tokens, setTokens] = useState<TokenInfo | null>(null);
 
   const product = doc.product;
   const unlockedId = product?.unlockedId ?? null;
@@ -91,19 +89,6 @@ export function EnclosureProduct({
   const running = previews.phase === "running" || previews.phase === "idle";
   const finish = (doc.answers?.[PRODUCT_FINISH_KEY] as Finish | undefined) ?? null;
 
-  // The token line beside the regenerate button: read on arrival and again after every run
-  // (a charged regeneration changes it; "no tokens" too).
-  const tokensApi = ctx.api.tokens;
-  const phaseNow = previews.phase;
-  useEffect(() => {
-    if (phaseNow === "running") return;
-    let live = true;
-    void tokensApi?.().then((v) => live && v && setTokens(v));
-    return () => {
-      live = false;
-    };
-  }, [tokensApi, phaseNow]);
-  const regenPrice = regenCost(previews.regens, doc.spec);
 
   async function regenerate() {
     previews.tryAnother(feedback);
@@ -163,12 +148,7 @@ export function EnclosureProduct({
     setExplode(next ? APART_DEFAULT : 0);
   }
 
-  const createLabel =
-    access?.cost === "none"
-      ? t("product.createCadNoCost")
-      : access?.cost === "included"
-        ? t("product.createCadIncluded")
-        : t("product.createCad", { n: cadSessionCharge(access?.cost).credits });
+  const createLabel = t("product.createCadNoCost");
   const progress = previews.stage ? t(`product.progress_${previews.stage}`) : running ? t("product.progress_designing") : "";
 
   // ── After "Create my CAD": the product in 3D ─────────────────────────────
@@ -359,34 +339,12 @@ export function EnclosureProduct({
               onClick={() => void regenerate()}
               disabled={running || busy || limit}
               data-testid="studio-try-another"
-              data-cost={regenPrice}
             >
               <RefreshCw className={cn("h-4 w-4", running && "motion-safe:animate-spin")} strokeWidth={1.75} aria-hidden />
-              {regenPrice > 0 ? t("product.regenCost", { n: regenPrice }) : t("product.regenFree")}
+              {tl("regen")}
             </button>
-            {tokens && (
-              <p className="inline-flex items-center gap-2 text-sm font-bold text-heading" data-testid="studio-product-tokens" data-balance={tokens.balance ?? ""}>
-                <Coins className="h-4 w-4 shrink-0" style={{ color: accent.ink }} strokeWidth={2} aria-hidden />
-                <span className={cn(!tokens.admin && (tokens.balance ?? 0) < regenPrice && "text-destructive")}>
-                  {tokens.admin ? t("tokens.admin") : t("tokens.balance", { n: String(tokens.balance ?? 0) })}
-                </span>
-                {!tokens.admin && (
-                  <Link href="/tokens" className="text-xs font-semibold text-cobalt underline-offset-2 hover:underline" data-testid="studio-get-tokens">
-                    {t("tokens.get")}
-                  </Link>
-                )}
-              </p>
-            )}
           </div>
-          <p className="text-xs text-mutedtext">{t("product.regenNote")}</p>
-          {previews.phase === "no_tokens" && (
-            <Problem>
-              {t("tokens.empty")}{" "}
-              <Link href="/tokens" className="font-semibold underline underline-offset-2">
-                {t("tokens.contact")}
-              </Link>
-            </Problem>
-          )}
+          {previews.phase === "no_tokens" && <DesignLimitNote projectName={ctx.projectName} />}
         </div>
       )}
 

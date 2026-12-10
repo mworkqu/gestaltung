@@ -18,7 +18,7 @@
 import { CONSENT_COOKIE, CONSENT_STORAGE_KEY, readCookie, resolveConsent } from "@/lib/analytics/consent";
 
 export type AnalyticsEvents = {
-  path_chosen: { path: "shop" | "make" | "plan" | "order" };
+  path_chosen: { path: "shop" | "make" | "plan" | "order" | "prices" };
   project_created: { method: "chat" | "form" | "drawing" | "quote" };
   bom_generated: { lines: number };
   circuit_generated: { cost: "credit" | "blocked" };

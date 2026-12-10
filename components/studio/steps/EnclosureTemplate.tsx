@@ -1,9 +1,9 @@
 "use client";
 
 // Step 4 · Your enclosure. "Draw it" → POST /api/studio/enclosure with the
-// spec, the parts and the bounding box of our deterministic layout. Credits
-// follow the CAD flow (1 CAD credit = 3 looks; 401/402 → the AccessNote with
-// the 3D-model copy). The browser builds the case itself (StudioViewer,
+// spec, the parts and the bounding box of our deterministic layout. The server
+// meters it like the CAD flow (401/402 → the AccessNote: sign in, or the calm
+// design-limit note); no costs or looks-left counts are shown (owner, Dec 2026). The browser builds the case itself (StudioViewer,
 // turntable). Colour and finish are local edits (no credit, saved to the doc);
 // X-ray shows the parts inside; "Download STL (rough)" exports base and lid.
 // "Name on the lid" (optional, ≤ 16) is a local edit too: debounced 400 ms,
@@ -29,12 +29,10 @@ import type * as THREE from "three";
 import { Download, Eye, Layers, Loader2, Sparkles } from "lucide-react";
 
 import { AccessNote } from "@/components/credits/access-note";
-import { cadSessionCharge } from "@/lib/credits/cad-cost";
 import { StudioViewer, type ViewerApi } from "@/components/studio/viewer/ViewerLazy";
 import type { ViewerExtraObject } from "@/components/studio/viewer/types";
 import { track } from "@/lib/analytics";
 import { creditsChanged, useCanUse } from "@/lib/credits/client/use-credits";
-import { arabicCountForm } from "@/lib/text/count";
 import { defaultMechParts, layoutBounds, mechSummary } from "@/lib/studio/ai/mech-default";
 import { downloadBlob } from "@/lib/studio/download";
 import type { EnclosureMeta } from "@/lib/studio/enclosure/plan";
@@ -46,7 +44,7 @@ import { layoutComponents, layoutResultOf } from "@/lib/studio/layout";
 import { useStudioLibrary } from "../StudioLibraryProvider";
 import { COLOUR_HEX, STEP_ACCENT } from "@/lib/studio/palette";
 import { COLOURS, FINISHES, LIMITS, type EnclosureSpec, type MechPart, type StudioDoc } from "@/lib/studio/schema";
-import { fileSlug, looksLeftFromVersions } from "@/lib/studio/client/steps";
+import { fileSlug } from "@/lib/studio/client/steps";
 import { cn } from "@/lib/utils";
 import type { StudioCtx } from "../studio-ctx";
 import { AiWait } from "../AiWait";
@@ -88,15 +86,13 @@ export type EnclosureTemplateProps = {
 export function EnclosureTemplateFlow({ ctx, doc, beforeServer, onEnclosure, onNext, note, previewEnclosure }: EnclosureTemplateProps) {
   const { getPart } = useStudioLibrary();
   const t = useTranslations("Studio");
+  const tl = useTranslations("R.limit");
   const { locale } = ctx;
   const access = useCanUse("cad", ctx.api.mode === "live" ? ctx.projectId : null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
   const [xray, setXray] = useState(false);
-  const [looksLeft, setLooksLeft] = useState<number | null>(
-    doc.enclosure ? looksLeftFromVersions(doc.enclosureVersions?.length ?? 1) : null,
-  );
   const viewer = useRef<ViewerApi | null>(null);
 
   const placed = useMemo(
@@ -146,7 +142,6 @@ export function EnclosureTemplateFlow({ ctx, doc, beforeServer, onEnclosure, onN
       track("cad_generated");
       creditsChanged();
     }
-    setLooksLeft(r.data.versionsLeft);
     // A new look keeps the visitor's lid name.
     const kept = encRef.current?.label;
     const next = kept && !r.data.enclosure.label ? { ...r.data.enclosure, label: kept } : r.data.enclosure;
@@ -318,18 +313,8 @@ export function EnclosureTemplateFlow({ ctx, doc, beforeServer, onEnclosure, onN
   }
 
   const enclosure = doc.enclosure;
-  // The label's number IS the spend: one call, the published price (F-002).
-  const credits = cadSessionCharge(access?.cost).credits;
-  // "Try another look" past the included versions starts a new paid session.
-  const newSessionCredits = cadSessionCharge("credit").credits;
-  const drawLabel =
-    access?.cost === "none" ? t("drawItFree") : access?.cost === "included" ? t("drawItIncluded") : t("drawItCredit", { n: credits });
-  const anotherLabel =
-    looksLeft !== null && looksLeft > 0
-      ? t("anotherLook")
-      : access?.cost === "none"
-        ? t("anotherLook")
-        : t("anotherLookCredit", { n: newSessionCredits });
+  const drawLabel = tl("drawIt");
+  const anotherLabel = t("anotherLook");
 
   return (
     <StepFrame
@@ -464,12 +449,6 @@ export function EnclosureTemplateFlow({ ctx, doc, beforeServer, onEnclosure, onN
             })}
           </div>
         </fieldset>
-      )}
-
-      {enclosure && looksLeft !== null && looksLeft > 0 && (
-        <p className="text-sm font-medium" style={{ color: accent.ink }}>
-          {t("looksLeft", { n: looksLeft, count: String(looksLeft), form: arabicCountForm(looksLeft) })}
-        </p>
       )}
 
       {!enclosure && busy && <EnclosureSkeleton label={t("drawingIt")} />}

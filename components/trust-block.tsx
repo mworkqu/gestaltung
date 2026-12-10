@@ -8,8 +8,6 @@ import { getTrustedBy } from "@/lib/store/public-catalog";
 import { cn } from "@/lib/utils";
 
 // Trust (P1-04 / WF-04 / WF-21). Server components only, no client messages:
-//   <TrustBlock />      compact block above the footer on every public page
-//                       (app/[locale]/layout.tsx, inside <TrustGate>)
 //   <TrustItemCards />  the same five promises as full cards on /trust
 //   <TrustedBy />       logo row from store_settings.trusted_by; renders
 //                       nothing at all while the key is missing or empty
@@ -140,33 +138,5 @@ export async function TrustedBy() {
         })}
       </ul>
     </div>
-  );
-}
-
-export async function TrustBlock() {
-  const locale = await getLocale();
-  const t = await getTranslations("Trust");
-  const isRtl = locale === "ar";
-  return (
-    <section aria-labelledby="trust-heading" className="container pt-6">
-      <div className="neu space-y-6 card-pad">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-          <div className="space-y-1">
-            <span className="kicker text-cobalt">
-              {t("kicker")}
-            </span>
-            <h2 id="trust-heading" className="title-section">
-              {t("heading")}
-            </h2>
-          </div>
-          <Link href="/trust" className={linkCls}>
-            {t("readMore")}
-            <ArrowRight className={cn("h-4 w-4", isRtl && "-scale-x-100")} aria-hidden />
-          </Link>
-        </div>
-        <TrustItemCards />
-        <TrustedBy />
-      </div>
-    </section>
   );
 }

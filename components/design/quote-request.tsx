@@ -2,10 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
-import { Loader2, UploadCloud, FileBox, X, CheckCircle2 } from "lucide-react";
+import { Loader2, FileBox, X, CheckCircle2 } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
-import { Button } from "@/components/ui/button";
 import { track } from "@/lib/analytics";
 import { createClient } from "@/lib/supabase/client";
 import { ensureSession, getCurrentUser } from "@/lib/supabase/guest";
@@ -20,13 +19,8 @@ import {
   MAX_FILE_BYTES,
   QUOTE_BUCKET,
 } from "@/lib/design/constants";
-import { cn } from "@/lib/utils";
 import { isValidPhone } from "@/lib/phone";
-import { DEFAULT_QUOTE_METHOD, QUOTE_METHODS } from "@/lib/design/quote-method";
 
-
-const fieldClass =
-  "w-full rounded-xl border border-white/60 bg-panel px-4 py-3 text-sm text-heading shadow-neu-inset transition placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-cobalt/60";
 
 function extOf(name: string) {
   return name.split(".").pop()?.toLowerCase() ?? "";
@@ -41,18 +35,10 @@ type Done = "sent" | "sent_large" | "sent_nofile" | null;
 // token goes to ensureSession() (anonymous sign-in for the project). If that
 // still fails the request falls back to the plain quote upload, as before — the
 // lead is never lost. Switch off = no widget, exactly as before.
-export function QuoteRequest({
-  turnstileEnabled = false,
-  edmFrom,
-}: {
-  turnstileEnabled?: boolean;
-  /** service_prices.edm_from, already formatted (the price is data, never typed here). */
-  edmFrom: string;
-}) {
-  const t = useTranslations("DesignQuote");
+export function QuoteRequest({ turnstileEnabled = false }: { turnstileEnabled?: boolean }) {
+  const t = useTranslations("R.part");
   const tPhone = useTranslations("Phone");
   const locale = useLocale();
-  const isRtl = locale === "ar";
   const inputRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
@@ -61,7 +47,6 @@ export function QuoteRequest({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
-  const [technique, setTechnique] = useState<string>(DEFAULT_QUOTE_METHOD);
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Field-level errors, shown under the field they belong to. A failed check
@@ -102,17 +87,14 @@ export function QuoteRequest({
     if (pending) setFile(pending);
   }, []);
 
-  const mono = (extra = "") =>
-    cn(isRtl ? "font-sans" : "font-mono uppercase tracking-[0.18em]", extra);
-
   function pickFile(f: File | undefined) {
     if (!f) return;
     if (!ACCEPT_EXTENSIONS.includes(extOf(f.name))) {
-      setFileError(t("errorFileType"));
+      setFileError(t("qErrorType"));
       return;
     }
     if (f.size > MAX_FILE_BYTES) {
-      setFileError(t("errorTooLarge"));
+      setFileError(t("qErrorTooLarge"));
       return;
     }
     setFileError(null);
@@ -122,7 +104,7 @@ export function QuoteRequest({
 
   // Email or phone, at least one. Returns the message to show, or null.
   function contactProblem(nextEmail: string, nextPhone: string): string | null {
-    if (!nextEmail.trim() && !nextPhone.trim()) return t("errorContact");
+    if (!nextEmail.trim() && !nextPhone.trim()) return t("qErrorContact");
     if (nextPhone.trim() && !isValidPhone(nextPhone)) return tPhone("invalid");
     return null;
   }
@@ -139,7 +121,7 @@ export function QuoteRequest({
     e.preventDefault();
     setError(null);
 
-    // The file and the method are optional; only a way to reach you is required.
+    // The file is optional; only a way to reach you is required.
     const cErr = contactProblem(email, phone);
     setContactError(cErr);
     if (cErr) {
@@ -173,7 +155,7 @@ export function QuoteRequest({
         }
         signedIn = user.is_anonymous !== true;
         const supabase = createClient();
-        const title = (file?.name.replace(/\.[^.]+$/, "") || name.trim() || t("projectDefaultName")).slice(0, 120);
+        const title = (file?.name.replace(/\.[^.]+$/, "") || name.trim() || t("qProjectName")).slice(0, 120);
         const { data: proj, error: projErr } = await supabase
           .from("projects")
           .insert({ user_id: user.id, name: title, brief: message.trim() || null })
@@ -223,7 +205,6 @@ export function QuoteRequest({
           email: email.trim(),
           phone: phone.trim(),
           name: name.trim(),
-          technique,
           message: message.trim(),
           file_name: file?.name ?? "",
           file_size: file?.size ?? 0,
@@ -233,7 +214,7 @@ export function QuoteRequest({
         }),
       });
       if (!res.ok) {
-        setError(t("errorGeneric"));
+        setError(t("qErrorGeneric"));
         setLoading(false);
         return;
       }
@@ -252,111 +233,99 @@ export function QuoteRequest({
       if (phone.trim()) track("phone_captured", { where: "quote" });
       setDone(!file ? "sent_nofile" : storagePath ? "sent" : "sent_large");
     } catch {
-      setError(t("errorGeneric"));
+      setError(t("qErrorGeneric"));
       setLoading(false);
     }
   }
 
   if (done) {
     return (
-      <div className="neu mt-8 p-8 text-center sm:p-10">
-        <CheckCircle2 className="mx-auto h-12 w-12 text-cobalt" strokeWidth={1.5} />
-        <h2 className="mt-4 text-xl font-bold text-heading">{t("successTitle")}</h2>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-mutedtext">
-          {done === "sent_large"
-            ? t("successLargeFile", { file: file?.name ?? "" })
-            : done === "sent_nofile"
-              ? t("successNoFile")
-              : t("successBody")}
+      <div className="g-card flex flex-col items-center gap-3 p-8 text-center">
+        <CheckCircle2 className="h-11 w-11 text-signal" strokeWidth={1.6} aria-hidden />
+        <h2 className="g-h2">{t("qSuccessTitle")}</h2>
+        <p className="g-muted max-w-md">
+          {done === "sent_large" ? t("qSuccessLarge", { file: file?.name ?? "" }) : t("qSuccessBody")}
         </p>
-        <dl className="mx-auto mt-5 max-w-md space-y-2 rounded-xl bg-panel p-4 text-start text-sm shadow-neu-inset">
+        <dl className="mt-2 w-full max-w-md space-y-2 rounded-[10px] bg-canvas p-4 text-start text-sm">
           {reference && (
             <div className="flex flex-wrap justify-between gap-x-4">
-              <dt className="text-mutedtext">{t("successReference")}</dt>
-              <dd className="font-semibold text-heading" dir="ltr">{reference}</dd>
+              <dt className="text-steel">{t("qReference")}</dt>
+              <dd className="font-semibold text-navy" dir="ltr">{reference}</dd>
             </div>
           )}
           <div className="flex flex-wrap justify-between gap-x-4">
-            <dt className="text-mutedtext">{t("successFile")}</dt>
-            <dd className="min-w-0 break-all font-semibold text-heading" dir="ltr">
-              {sentFileName || t("successNoFileName")}
+            <dt className="text-steel">{t("qFile")}</dt>
+            <dd className="min-w-0 break-all font-semibold text-navy" dir="ltr">
+              {sentFileName || t("qNoFileName")}
             </dd>
           </div>
         </dl>
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <Button
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
+          {projectId && canOpenProject ? (
+            <Link href={`/projects/${projectId}`} className="g-btn-primary">
+              {t("qOpenProject")}
+            </Link>
+          ) : (
+            <Link href="/" className="g-btn-primary">
+              {t("qBackHome")}
+            </Link>
+          )}
+          <button
             type="button"
-            variant="outline"
-            className="rounded-full"
+            className="g-btn-secondary"
             onClick={() => {
               setFile(null);
               setEmail("");
               setPhone("");
               setName("");
-              setTechnique(DEFAULT_QUOTE_METHOD);
               setMessage("");
               setReference(null);
               setSentFileName("");
               setDone(null);
             }}
           >
-            {t("newRequest")}
-          </Button>
-          {projectId && canOpenProject && (
-            <Button asChild className="rounded-full">
-              <Link href={`/projects/${projectId}`}>{t("openProject")}</Link>
-            </Button>
-          )}
-          <Button asChild variant="ghost" className="rounded-full">
-            <Link href="/">{t("backHome")}</Link>
-          </Button>
+            {t("qNewRequest")}
+          </button>
         </div>
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="neu mt-8 space-y-6 p-6 sm:p-8">
-      <p className="text-[11px] text-faint">{t("requiredNote")}</p>
-
-      {/* File (optional) */}
-      <div className="space-y-2">
-        <span className={mono("block text-[10px] text-mutedtext")}>
-          {t("fileLabel")} <span className="lowercase text-faint">({t("fileOptional")})</span>
-        </span>
+    <form onSubmit={handleSubmit} className="g-card flex flex-col gap-6 p-6 sm:p-8">
+      {/* File summary */}
+      <div className="flex flex-col gap-2">
+        <span className="g-label mb-0">{t("qFileLabel")}</span>
         {file ? (
-          <div className="flex items-center gap-3 rounded-xl bg-panel px-3 py-2.5 shadow-neu-sm">
-            <FileBox className="h-4 w-4 shrink-0 text-cobalt" />
-            <span className="flex-1 truncate text-sm text-body" dir="ltr">
+          <div className="flex min-h-12 items-center gap-3 rounded-[10px] border border-line bg-canvas px-3.5 py-2">
+            <FileBox className="h-5 w-5 shrink-0 text-signal" aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-navy" dir="ltr">
               {file.name}
             </span>
-            <span className="shrink-0 text-[11px] tabular-nums text-faint">
+            <span className="shrink-0 text-sm tabular-nums text-steel" dir="ltr">
               {(file.size / 1024 / 1024).toFixed(2)} MB
             </span>
             <button
               type="button"
               onClick={() => setFile(null)}
-              aria-label={t("fileChange")}
-              className="shrink-0 text-mutedtext hover:text-destructive"
+              aria-label={t("qFileChange")}
+              className="-me-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-steel hover:text-navy"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden />
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="neu-inset flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl px-4 py-8 text-center transition hover:text-cobalt"
-          >
-            <UploadCloud className="h-7 w-7 text-cobalt" strokeWidth={1.5} />
-            <span className="text-sm font-medium text-heading">{t("fileBrowse")}</span>
-            <span className="text-[11px] text-faint">{t("fileHint")}</span>
+          <button type="button" onClick={() => inputRef.current?.click()} className="g-btn-secondary self-start">
+            {t("qFileChoose")}
           </button>
         )}
+        <p className="g-muted text-sm">{t("qFileHint")}</p>
         <input
           ref={inputRef}
           type="file"
           accept={ACCEPT_ATTR}
+          aria-label={t("qFileChoose")}
+          tabIndex={-1}
           onChange={(e) => {
             pickFile(e.target.files?.[0]);
             e.target.value = "";
@@ -364,17 +333,15 @@ export function QuoteRequest({
           className="sr-only"
         />
         {fileError && (
-          <p role="alert" className="text-sm font-medium text-destructive">
+          <p role="alert" className="text-sm font-medium text-red-600">
             {fileError}
           </p>
         )}
       </div>
 
       {/* Contact */}
-      <div className="space-y-2">
-        <span className={mono("block text-[10px] text-mutedtext")}>
-          {t("contactLabel")} <span aria-hidden className="text-destructive">*</span>
-        </span>
+      <div className="flex flex-col gap-2">
+        <span className="g-label mb-0">{t("qContactLabel")}</span>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <input
             ref={emailRef}
@@ -385,11 +352,11 @@ export function QuoteRequest({
               if (contactError) setContactError(contactProblem(e.target.value, phone));
             }}
             onBlur={onContactBlur}
-            placeholder={t("emailPlaceholder")}
-            aria-label={t("emailLabel")}
+            placeholder={t("qEmailPlaceholder")}
+            aria-label={t("qEmail")}
             aria-invalid={contactError ? true : undefined}
             aria-describedby="q-contact-msg"
-            className={fieldClass}
+            className="g-input"
             dir="ltr"
           />
           <input
@@ -401,74 +368,49 @@ export function QuoteRequest({
               if (contactError) setContactError(contactProblem(email, e.target.value));
             }}
             onBlur={onContactBlur}
-            placeholder={t("phonePlaceholder")}
-            aria-label={t("phoneLabel")}
+            placeholder={t("qPhonePlaceholder")}
+            aria-label={t("qPhone")}
             aria-invalid={contactError ? true : undefined}
             aria-describedby="q-contact-msg"
-            className={fieldClass}
+            className="g-input"
             dir="ltr"
           />
         </div>
         {contactError ? (
-          <p id="q-contact-msg" role="alert" className="text-sm font-medium text-destructive">
+          <p id="q-contact-msg" role="alert" className="text-sm font-medium text-red-600">
             {contactError}
           </p>
         ) : (
-          <p id="q-contact-msg" className="text-[11px] text-faint">
-            {t("contactHint")}
+          <p id="q-contact-msg" className="g-muted text-sm">
+            {t("qContactHint")}
           </p>
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {/* Name */}
-        <div className="space-y-2">
-          <label htmlFor="q-name" className={mono("block text-[10px] text-mutedtext")}>
-            {t("nameLabel")} <span className="lowercase text-faint">({t("nameOptional")})</span>
-          </label>
-          <input
-            id="q-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("namePlaceholder")}
-            className={fieldClass}
-          />
-        </div>
-
-        {/* Method (optional, defaults to "not sure") */}
-        <div className="space-y-2">
-          <label htmlFor="q-technique" className={mono("block text-[10px] text-mutedtext")}>
-            {t("techniqueLabel")} <span className="lowercase text-faint">({t("techniqueOptional")})</span>
-          </label>
-          <select
-            id="q-technique"
-            value={technique}
-            onChange={(e) => setTechnique(e.target.value)}
-            className={cn(fieldClass, "min-h-11", isRtl && "text-right")}
-          >
-            {QUOTE_METHODS.map((m) => (
-              <option key={m} value={m}>
-                {t(`technique_${m}`)}
-              </option>
-            ))}
-          </select>
-          {/* The price sits outside the select, so no option carries one the others lack (F-051). */}
-          <p className="text-[11px] text-faint">{t("edmPriceNote", { price: edmFrom })}</p>
-        </div>
+      <div>
+        <label htmlFor="q-name" className="g-label">
+          {t("qName")}
+        </label>
+        <input
+          id="q-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={t("qNamePlaceholder")}
+          className="g-input"
+        />
       </div>
 
-      {/* Notes */}
-      <div className="space-y-2">
-        <label htmlFor="q-message" className={mono("block text-[10px] text-mutedtext")}>
-          {t("messageLabel")} <span className="lowercase text-faint">({t("messageOptional")})</span>
+      <div>
+        <label htmlFor="q-message" className="g-label">
+          {t("qMessage")}
         </label>
         <textarea
           id="q-message"
           rows={3}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          placeholder={t("messagePlaceholder")}
-          className={cn(fieldClass, "resize-y")}
+          placeholder={t("qMessagePlaceholder")}
+          className="g-input resize-y"
         />
       </div>
 
@@ -484,12 +426,16 @@ export function QuoteRequest({
         />
       )}
 
-      {error && <p className="text-sm font-medium text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm font-medium text-red-600">
+          {error}
+        </p>
+      )}
 
-      <Button type="submit" disabled={loading} size="lg" className="rounded-full">
-        {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-        {loading ? t("sending") : t("submit")}
-      </Button>
+      <button type="submit" disabled={loading} className="g-btn-primary self-start">
+        {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+        {loading ? t("qSending") : t("qSubmit")}
+      </button>
     </form>
   );
 }

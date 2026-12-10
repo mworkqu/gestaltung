@@ -110,8 +110,17 @@ export type Loc = (typeof LOCALES)[number];
 type Messages = Record<string, Record<string, string>>;
 const cache = new Map<Loc, Messages>();
 
-/** Copy from messages/<locale>.json, so specs never hard-code Arabic strings. */
+/**
+ * Copy from messages/<locale>.json, so specs never hard-code Arabic strings.
+ * "R.<file>" reads the redesign file messages/redesign/<locale>/<file>.json.
+ */
 export function msg(locale: Loc, ns: string, key: string): string {
+  if (ns.startsWith("R.")) {
+    const file = JSON.parse(readFileSync(path.join(ROOT, "messages", "redesign", locale, `${ns.slice(2)}.json`), "utf8")) as Record<string, unknown>;
+    const v = file[key];
+    if (typeof v !== "string") throw new Error(`missing message ${locale}:${ns}.${key}`);
+    return v;
+  }
   let all = cache.get(locale);
   if (!all) {
     all = JSON.parse(readFileSync(path.join(ROOT, "messages", `${locale}.json`), "utf8")) as Messages;

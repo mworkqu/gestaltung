@@ -4570,6 +4570,69 @@ export type Database = {
           },
         ];
       };
+      project_concepts: {
+        Row: {
+          id: string;
+          inquiry_id: string;
+          token: string;
+          status: string;
+          title_en: string;
+          title_ar: string;
+          content: Json;
+          answers: Json | null;
+          answered_at: string | null;
+          published_at: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          inquiry_id: string;
+          token?: string;
+          status?: string;
+          title_en?: string;
+          title_ar?: string;
+          content?: JsonInput;
+          answers?: JsonInput | null;
+          answered_at?: string | null;
+          published_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          inquiry_id?: string;
+          token?: string;
+          status?: string;
+          title_en?: string;
+          title_ar?: string;
+          content?: JsonInput;
+          answers?: JsonInput | null;
+          answered_at?: string | null;
+          published_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "project_concepts_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "unknown";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "project_concepts_inquiry_id_fkey";
+            columns: ["inquiry_id"];
+            isOneToOne: false;
+            referencedRelation: "inquiries";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       project_events: {
         Row: {
           id: number;
@@ -4908,6 +4971,106 @@ export type Database = {
             columns: ["project_id"];
             isOneToOne: false;
             referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      project_quote_counters: {
+        Row: {
+          year: number;
+          last_seq: number;
+        };
+        Insert: {
+          year: number;
+          last_seq?: number;
+        };
+        Update: {
+          year?: number;
+          last_seq?: number;
+        };
+        Relationships: [];
+      };
+      project_quotes: {
+        Row: {
+          id: string;
+          inquiry_id: string;
+          concept_id: string | null;
+          number: string | null;
+          token: string;
+          status: string;
+          title_en: string;
+          title_ar: string;
+          lines: Json;
+          delivery_en: string;
+          delivery_ar: string;
+          sent_at: string | null;
+          valid_until: string | null;
+          accepted_at: string | null;
+          accepted_name: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          inquiry_id: string;
+          concept_id?: string | null;
+          number?: string | null;
+          token?: string;
+          status?: string;
+          title_en?: string;
+          title_ar?: string;
+          lines?: JsonInput;
+          delivery_en?: string;
+          delivery_ar?: string;
+          sent_at?: string | null;
+          valid_until?: string | null;
+          accepted_at?: string | null;
+          accepted_name?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          inquiry_id?: string;
+          concept_id?: string | null;
+          number?: string | null;
+          token?: string;
+          status?: string;
+          title_en?: string;
+          title_ar?: string;
+          lines?: JsonInput;
+          delivery_en?: string;
+          delivery_ar?: string;
+          sent_at?: string | null;
+          valid_until?: string | null;
+          accepted_at?: string | null;
+          accepted_name?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "project_quotes_concept_id_fkey";
+            columns: ["concept_id"];
+            isOneToOne: false;
+            referencedRelation: "project_concepts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "project_quotes_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "unknown";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "project_quotes_inquiry_id_fkey";
+            columns: ["inquiry_id"];
+            isOneToOne: false;
+            referencedRelation: "inquiries";
             referencedColumns: ["id"];
           },
         ];
@@ -5783,6 +5946,8 @@ export type Database = {
       class_teacher_of_project: { Args: { p_project: string | null }; Returns: string };
       cleanup_anonymous_users: { Args: { p_dry_run?: boolean | null; p_days?: number | null }; Returns: Json };
       co_purchased: { Args: { p_sku: string | null; p_limit?: number | null }; Returns: { sku: string; orders: number }[] };
+      concept_by_token: { Args: { p_token: string | null }; Returns: Json };
+      concept_submit_answers: { Args: { p_token: string | null; p_answers: JsonInput | null }; Returns: Json };
       create_part_order: { Args: { p_customer_name: string | null; p_customer_phone: string | null; p_customer_email: string | null; p_delivery_area: string | null; p_delivery_notes: string | null; p_items: JsonInput | null; p_shipping_tier?: string | null; p_split?: boolean | null; p_payment_method?: string | null; p_class_id?: string | null }; Returns: string };
       create_school_class: { Args: { p_name: string | null; p_school: string | null }; Returns: Database["public"]["Tables"]["school_classes"]["Row"] };
       credit_balance_of: { Args: { p_user: string | null; p_kind: string | null }; Returns: number };
@@ -5858,7 +6023,10 @@ export type Database = {
       profile_locale_from_meta: { Args: { p_meta: JsonInput | null }; Returns: string };
       project_ai_charges: { Args: { p_project: string | null }; Returns: Json };
       project_quote: { Args: { p_project: string | null }; Returns: { final_quote_qar: number; quote_note: string; quoted_at: string }[] };
+      project_quote_total: { Args: { p_lines: JsonInput | null }; Returns: number };
       project_recovery_begin: { Args: { p_project: string | null; p_email: string | null }; Returns: Json };
+      quote_accept: { Args: { p_token: string | null; p_name: string | null }; Returns: Json };
+      quote_by_token: { Args: { p_token: string | null }; Returns: Json };
       record_bom_demand: { Args: { p_project: string | null; p_lines: JsonInput | null }; Returns: undefined };
       record_demand: { Args: { p_kind: string | null; p_part_id?: string | null; p_source_page?: string | null; p_email?: string | null; p_quantity?: number | null; p_note?: string | null; p_search_term?: string | null }; Returns: undefined };
       record_order_rating: { Args: { p_order: string | null; p_score: number | null }; Returns: boolean };
@@ -5869,6 +6037,7 @@ export type Database = {
       restock_summary: { Args: Record<PropertyKey, never>; Returns: Json };
       reward_setting: { Args: { p_key: string | null; p_default: number | null }; Returns: number };
       school_free_class_delivery: { Args: Record<PropertyKey, never>; Returns: boolean };
+      send_project_quote: { Args: { p_quote: string | null }; Returns: Json };
       set_cad_request: { Args: { p_project: string | null; p_tier: string | null }; Returns: undefined };
       set_meeting_status: { Args: { p_id: string | null; p_status: string | null; p_note?: string | null }; Returns: Json };
       set_order_payment_method: { Args: { p_order: string | null; p_method: string | null }; Returns: boolean };

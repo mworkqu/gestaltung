@@ -180,7 +180,13 @@ describe("message scopes", () => {
 
   it("every scope entry exists in messages/en.json", () => {
     const all = [...BASE_MESSAGES, ...Object.values(MESSAGE_SCOPES).flat()];
-    const picked = pickMessages(en as Record<string, unknown>, all);
+    // The redesign's strings live in messages/redesign/en/<file>.json and are
+    // merged under "R" at request time (i18n/request.ts); mirror that here.
+    const rDir = path.join(ROOT, "messages", "redesign", "en");
+    const r = Object.fromEntries(
+      fs.readdirSync(rDir).filter((f) => f.endsWith(".json")).map((f) => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(rDir, f), "utf8"))]),
+    );
+    const picked = pickMessages({ ...(en as Record<string, unknown>), R: r }, all);
     for (const entry of all) {
       let v: unknown = picked;
       for (const k of entry.split(".")) v = (v as Record<string, unknown> | undefined)?.[k];

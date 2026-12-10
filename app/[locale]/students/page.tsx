@@ -1,12 +1,10 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { ArrowRight, Bot, Box, CircuitBoard, CloudSun, GraduationCap, ListChecks, Sprout, type LucideIcon } from "lucide-react";
+import { ArrowRight, Bot, Box, CircuitBoard, CloudSun, ListChecks, Sprout, type LucideIcon } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { metaFor } from "@/lib/meta";
-import { formatPerOutput } from "@/lib/pricing/plans";
-import { getPricingPlans } from "@/lib/store/public-catalog";
 
 export const generateMetadata = metaFor("students");
 
@@ -16,17 +14,16 @@ export default async function StudentsPage({ params }: { params: Promise<{ local
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const [t, pricing] = await Promise.all([getTranslations("Students"), getPricingPlans()]);
-  // One credit's price (get2Text: "Each circuit costs one credit (QAR {price})"); cached, cookie-free read.
-  const price = formatPerOutput(pricing.overage_per_credit_qar);
+  // No credits on customer screens (owner, Dec 2026): the two "what you get" lines
+  // that named them read from R.limit, and the school-email credit card is gone.
+  const [t, tl] = await Promise.all([getTranslations("Students"), getTranslations("R.limit")]);
   const isRtl = locale === "ar";
   const arrow = cn("h-4 w-4", isRtl && "-scale-x-100");
 
-  const gets: { key: "get1" | "get2" | "get3" | "get4"; icon: LucideIcon }[] = [
-    { key: "get1", icon: ListChecks },
-    { key: "get2", icon: CircuitBoard },
-    { key: "get3", icon: Box },
-    { key: "get4", icon: GraduationCap },
+  const gets: { key: "get1" | "get2" | "get3"; icon: LucideIcon; text: () => string }[] = [
+    { key: "get1", icon: ListChecks, text: () => t("get1Text") },
+    { key: "get2", icon: CircuitBoard, text: () => tl("studentsGet2") },
+    { key: "get3", icon: Box, text: () => tl("studentsGet3") },
   ];
 
   // The store search contract (lib/store/catalog.ts STORE_URL_PARAMS): /store?q=...
@@ -66,13 +63,13 @@ export default async function StudentsPage({ params }: { params: Promise<{ local
       <section className="neu animate-fade-up delay-1 card-pad">
         <h2 className="mb-6 title-section">{t("getHeading")}</h2>
         <ul className="grid gap-5 sm:grid-cols-2">
-          {gets.map(({ key, icon: Icon }) => (
+          {gets.map(({ key, icon: Icon, text }) => (
             <li key={key} className="min-w-0 tile">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-cobalt shadow-neu-sm">
                 <Icon className="h-5 w-5" strokeWidth={1.5} aria-hidden />
               </span>
               <h3 className="mt-4 title-card">{t(`${key}Title`)}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-mutedtext">{t(`${key}Text`, { price })}</p>
+              <p className="mt-2 text-sm leading-relaxed text-mutedtext">{text()}</p>
             </li>
           ))}
         </ul>

@@ -124,6 +124,14 @@ const nextConfig = {
         destination: "/:locale/store/:path*",
         permanent: true,
       },
+      // Redesign (Dec 2026): "Order a project" became the project brief.
+      // The /order short link (sent on WhatsApp) keeps working. An unprefixed
+      // /order gets its locale from the middleware first, then lands here.
+      {
+        source: "/:locale(en|ar)/order",
+        destination: "/:locale/projects/new",
+        permanent: true,
+      },
       // Stage 3: custom-manufacturing consolidated under /design.
       {
         source: "/:locale(en|ar)/cad-assistance",

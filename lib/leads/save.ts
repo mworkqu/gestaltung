@@ -14,7 +14,7 @@ import { QUOTE_BUCKET } from "@/lib/design/constants";
 import { formatFileSize } from "@/lib/format-bytes";
 
 import { printFiles, type ParsedLead } from "./parse";
-import { PROJECT_MAX_FILE_BYTES, projectFileRef, type ProjectFile } from "./project-files";
+import { projectFileRef, type ProjectFile } from "./project-files";
 
 type PgError = { code?: string; message?: string; details?: string; hint?: string } | null;
 
@@ -160,7 +160,7 @@ async function composePrint(deps: LeadDeps, lead: ParsedLead): Promise<{ message
  * file that is not there is dropped, one over the limit is dropped and removed.
  * When the lookup itself cannot run, the file is kept: the lead matters more.
  */
-async function storedAttachments(deps: LeadDeps, files: ProjectFile[]): Promise<ProjectFile[]> {
+async function storedAttachments(deps: LeadDeps, files: ProjectFile[], maxBytes: number): Promise<ProjectFile[]> {
   if (!files.length) return files;
   let svc: DbClient | null = null;
   try {
@@ -181,7 +181,7 @@ async function storedAttachments(deps: LeadDeps, files: ProjectFile[]): Promise<
       const hit = data.find((o) => o.name === object);
       if (!hit) continue;
       const size = Number((hit.metadata as { size?: unknown } | null)?.size);
-      if (Number.isFinite(size) && size > PROJECT_MAX_FILE_BYTES) {
+      if (Number.isFinite(size) && size > maxBytes) {
         await svc.storage.from(QUOTE_BUCKET).remove([f.path]);
         continue;
       }
@@ -197,13 +197,17 @@ async function storedAttachments(deps: LeadDeps, files: ProjectFile[]): Promise<
 /**
  * project_request: "Project request: N files attached", the storage paths (the
  * admin Leads page mints the download links from them) and the idea as typed.
+ * project_brief: the same shape ("Project request: project brief, N files
+ * attached"), so the Leads page files it with the other project requests and
+ * shows the files; the whole brief text sits under "Notes:", kept as written.
  */
 async function composeProject(deps: LeadDeps, lead: ParsedLead): Promise<{ message: string; files: ProjectFile[] }> {
-  const files = await storedAttachments(deps, lead.attachments);
+  const files = await storedAttachments(deps, lead.attachments, lead.fileMaxBytes);
   const n = files.length;
+  const count = n ? `${n} file${n === 1 ? "" : "s"} attached` : "no files attached";
   const message = join([
     [
-      `Project request: ${n ? `${n} file${n === 1 ? "" : "s"} attached` : "no files attached"}`,
+      `Project request: ${lead.isBrief ? `project brief, ${count}` : count}`,
       n ? `Files:\n${files.map((f) => `- ${projectFileRef(f)}`).join("\n")}` : null,
     ]
       .filter(Boolean)

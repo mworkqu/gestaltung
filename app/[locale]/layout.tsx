@@ -11,8 +11,6 @@ import { BASE_MESSAGES } from "@/lib/i18n/scopes";
 import { Header } from "@/components/header";
 import { PageOpened } from "@/components/page-opened";
 import { HeaderGate } from "@/components/header-gate";
-import { TrustBlock } from "@/components/trust-block";
-import { TrustGate } from "@/components/trust-gate";
 import { Footer } from "@/components/footer";
 import { FooterGate } from "@/components/footer-gate";
 import { DashboardFooter } from "@/components/dashboard-footer";
@@ -45,7 +43,8 @@ import "../globals.css";
 //   it on /en; it loads as soon as the CSS is parsed instead (display: swap with
 //   a size-adjusted fallback, so the swap does not move the layout).
 const sans = localFont({
-  src: [{ path: "../fonts/outfit-variable.woff2", weight: "100 900", style: "normal" }],
+  // Redesign (Dec 2026): Inter replaces Outfit as the Latin face (variable, latin subset, one file).
+  src: [{ path: "../fonts/inter-variable.woff2", weight: "100 900", style: "normal" }],
   variable: "--font-sans",
   display: "swap",
   adjustFontFallback: "Arial",
@@ -124,7 +123,7 @@ export default async function LocaleLayout({
       dir={dir}
       className={`${sans.variable} ${mono.variable} ${sansArabic.variable}`}
     >
-      <body className="min-h-screen bg-background font-sans text-body">
+      <body className="min-h-screen bg-canvas font-sans text-body">
         {/*
           F-034: the first focusable element on every page, off-screen until it
           takes focus. A keyboard visitor would otherwise tab the whole header
@@ -158,10 +157,6 @@ export default async function LocaleLayout({
                 <main id="main-content" tabIndex={-1} className="flex-1">
                   {children}
                 </main>
-                {/* P1-04: trust block above the footer; hidden where the header is hidden and on /trust. */}
-                <TrustGate>
-                  <TrustBlock />
-                </TrustGate>
                 <FooterGate compact={<DashboardFooter />}>
                   <Footer />
                 </FooterGate>

@@ -112,7 +112,7 @@ export async function POST(request: Request) {
   const email = String(body.email ?? "").trim().slice(0, 160) || null;
   const phone = normalizePhone(String(body.phone ?? "")).slice(0, 40);
   const name = String(body.name ?? "").trim().slice(0, 120) || "Website visitor";
-  const technique = String(body.technique ?? "").trim().slice(0, 40);
+  const technique = String(body.technique ?? "").trim().slice(0, 40) || "not_sure";
   const notes = String(body.message ?? "").trim().slice(0, 4000);
   const locale = asLocale(body.locale);
   const fileName = String(body.file_name ?? "").trim().slice(0, 200);

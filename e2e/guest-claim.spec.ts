@@ -164,7 +164,7 @@ async function guestToWiringGate(page: Page, locale: Loc) {
   await expect(shell).toHaveAttribute("data-step", "wiring");
   await expect(page).toHaveURL(/[?&]step=wiring/);
 
-  await page.getByRole("button", { name: msg(locale, "Studio", "wiringDrawCredit") }).click();
+  await page.getByRole("button", { name: msg(locale, "R.limit", "drawWiring") }).click();
   const signIn = shell.getByRole("link", { name: msg(locale, "Credits", "signInCta") });
   await expect(signIn).toBeVisible();
   return { shell, signIn };

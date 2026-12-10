@@ -3,8 +3,8 @@
 // One open Fawran payment (0089): send the amount with the reference code in
 // the note, upload the confirmation screenshot (payment-proofs/<userId>/…) →
 // POST /api/billing/proof: checked automatically, granted at once, or "needs
-// review" with the reasons. Used for token packs, the Maker Pass and the
-// engineer services. Copy: the "Tokens" namespace.
+// review" with the reasons. Used for the engineer services. Copy: the "Tokens"
+// namespace (shared payment strings) and R.limit.
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -35,6 +35,7 @@ export function FawranCheckout({
   children?: React.ReactNode;
 }) {
   const t = useTranslations("Tokens");
+  const tl = useTranslations("R.limit");
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -63,7 +64,7 @@ export function FawranCheckout({
         body: JSON.stringify({ paymentId: payment.id, path }),
       });
       const body = (await res.json().catch(() => ({}))) as Partial<Result> & { error?: string };
-      if (!res.ok || !body.status) setProblem(body.error === "not_configured" ? t("notConfigured") : t("failed"));
+      if (!res.ok || !body.status) setProblem(body.error === "not_configured" ? tl("payNotConfigured") : t("failed"));
       else {
         setResult({ status: body.status, reasons: body.reasons ?? [] });
         router.refresh();
@@ -85,7 +86,7 @@ export function FawranCheckout({
       <ol className="list-decimal space-y-2 ps-5 text-sm leading-relaxed text-body">
         <li>{t("step1", { qar: String(Number(payment.amount_qar)), alias: PAYMENT_DETAILS.fawranAlias })}</li>
         <li>{t("step2", { code: payment.reference_code })}</li>
-        <li>{t("step3")}</li>
+        <li>{tl("payStep3")}</li>
       </ol>
       <p className="inline-block rounded-xl bg-surface px-4 py-2 font-mono text-lg font-bold tracking-wider text-heading shadow-neu-sm" dir="ltr">
         {payment.reference_code}
@@ -115,7 +116,7 @@ export function FawranCheckout({
       {result?.status === "approved" && (
         <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700" role="status">
           <CheckCircle2 className="h-4 w-4" aria-hidden />
-          {t("approved")}
+          {tl("payApproved")}
         </p>
       )}
       {result?.status === "needs_review" && (

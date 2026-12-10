@@ -163,7 +163,7 @@ export function GenerateComponents({
   onGoPower,
 }: {
   projectId: string;
-  /** For the "buy credits" WhatsApp message when the circuit was skipped. */
+  /** For the WhatsApp message when the circuit was skipped at the design limit. */
   projectName?: string | null;
   route: BuildRoute | null;
   power: string | null;
@@ -175,11 +175,12 @@ export function GenerateComponents({
 }) {
   const t = useTranslations("Prototyping");
   const tc = useTranslations("Credits");
+  const tl = useTranslations("R.limit");
   const locale = useLocale();
   const [building, setBuilding] = useState(false);
   const [error, setError] = useState<BuildError | null>(null);
   const [warning, setWarning] = useState(false);
-  // Why the circuit was not redrawn with this list (no wiring access/credit).
+  // Why the circuit was not redrawn with this list (signed out, or the design limit).
   const [skipped, setSkipped] = useState<string | null>(null);
 
   async function build() {
@@ -267,8 +268,8 @@ export function GenerateComponents({
           </Warn>
         )}
         {warning && <Warn blocking={false}>{t("electronicsCircuitFailed")}</Warn>}
-        {skipped && <Warn blocking={false}>{tc(skipped === "sign_in" ? "listOnlySignIn" : "listOnlyNoCredits")}</Warn>}
-        {/* The parts list is free; the circuit needs a credit — show how to get one. */}
+        {skipped && <Warn blocking={false}>{skipped === "sign_in" ? tc("listOnlySignIn") : tl("listOnly")}</Warn>}
+        {/* The circuit was refused because the design limit is reached: the calm limit state. */}
         {skipped === "no_credits" && <AccessNote reason="no_credits" step="wiring" projectName={projectName} />}
       </Card>
     </div>

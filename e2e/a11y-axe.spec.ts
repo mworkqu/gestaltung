@@ -33,14 +33,8 @@ const CONTRAST_WHY =
   "DESIGN.md tokens: text-faint at 9-10px and some neu button text are under 4.5:1. Needs an owner decision on the palette, not a per-page patch.";
 const ALLOWED: Allowed[] = (
   [
-    ["home", "en"],
-    // No ["home","ar"]: the Arabic home page has no serious/critical contrast
-    // failure. The RTL .kicker rule drops the 9px mono/uppercase treatment that
-    // fails on the English page, so the two really do differ - which is why
-    // this list is keyed by locale.
-    ["store", "en"],
-    ["checkout", "en"],
-    ["studio-fixture", "en"],
+    // 2026-12-10: the redesign header and tokens removed the contrast failures that
+    // home, store, checkout and studio-fixture [en] were allowed here for.
     // Added 2026-10-25 from a real result: with Supabase env the scan finally ran
     // and found the SAME header tagline as the pages above - "Product design &
     // fabrication, Lusail, Qatar", 9px text-faint, measured 2.28:1 where AA wants

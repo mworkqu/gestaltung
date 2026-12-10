@@ -57,7 +57,7 @@ async function walkToEnclosure(page: Page, locale: Loc, query = "") {
   await page.getByRole("button", { name: msg(locale, "Studio", "next"), exact: true }).click();
   await expect(shell).toHaveAttribute("data-step", "wiring");
   await expect(page.getByTestId("studio-get-it-made-bar")).toHaveCount(0);
-  await page.getByRole("button", { name: msg(locale, "Studio", "wiringDrawCredit") }).click();
+  await page.getByRole("button", { name: msg(locale, "R.limit", "drawWiring") }).click();
   await expect(page.getByTestId("studio-schematic").locator("svg").first()).toBeVisible();
   await page.getByRole("button", { name: msg(locale, "Studio", "next"), exact: true }).click();
   await expect(shell).toHaveAttribute("data-step", "enclosure");

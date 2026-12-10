@@ -15,18 +15,16 @@
 // shows them (CadCloudResult). Saved CadQuery versions re-open from those
 // files. `engineer` (super_admin's Engineer view) adds code, log and checks.
 
-import { cadSessionCharge } from "@/lib/credits/cad-cost";
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
 import { Box, Check, Download, Loader2, Wand2 } from "lucide-react";
 
 import { Card, PrimaryButton, SoftButton, Warn, fieldClass } from "@/components/prototyping/ui";
-import { Link } from "@/i18n/navigation";
-import { AccessNote, CostLabel } from "@/components/credits/access-note";
+import { AccessNote } from "@/components/credits/access-note";
 import { FeatureVideoClient } from "@/components/feature-video-client";
 import { classifyCadRequest, type CadTier } from "@/lib/credits/classify";
-import { CAD_GENERATIONS, CREDIT_QAR, REDEEM_DAYS } from "@/lib/credits/constants";
+import { CAD_GENERATIONS } from "@/lib/credits/constants";
 import { creditsChanged, useCanUse } from "@/lib/credits/client/use-credits";
 import { renderScad, stlStats } from "@/lib/cad/render";
 import { cloudFilePaths, isCadQueryCode, parseManifest, type CloudManifest } from "@/lib/cad/engine";
@@ -95,13 +93,14 @@ export function CadCard({
   engineer = false,
 }: {
   projectId: string;
-  /** For the "buy credits" WhatsApp message. */
+  /** For the WhatsApp message when the design limit is reached. */
   projectName?: string | null;
   brief: string;
   /** super_admin's Engineer view: code, worker log and every check. */
   engineer?: boolean;
 }) {
   const t = useTranslations("Credits");
+  const tl = useTranslations("R.limit");
   const locale = useLocale();
   const access = useCanUse("cad", projectId);
   const [description, setDescription] = useState(brief);
@@ -350,7 +349,6 @@ export function CadCard({
       intro={t("cadIntro", { n: CAD_GENERATIONS })}
       actions={
         <>
-          <CostLabel cost={access?.cost} regens={access?.regens} />
           <PrimaryButton onClick={start} disabled={!description.trim() || working || mode === "checking"}>
             <Box className="h-3.5 w-3.5" />
             {t("cadButton")}
@@ -501,12 +499,6 @@ export function CadCard({
             />
           </label>
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {access?.cost === "included" && (
-              <span className="text-xs text-mutedtext">
-                {t("cadVersionsLeft", { n: access.regens ?? 0, total: CAD_GENERATIONS })}
-              </span>
-            )}
-            {access?.cost === "credit" && <CostLabel cost={access.cost} />}
             <PrimaryButton onClick={startRefine} disabled={!refine.trim() || working}>
               <Wand2 className="h-3.5 w-3.5" />
               {t("cadRefineButton")}
@@ -528,19 +520,8 @@ export function CadCard({
               {t("cadDialogTitle")}
             </h2>
             <p className="text-sm leading-relaxed text-body">
-              {access?.cost === "included"
-                ? t("cadDialogIncluded", { tier: t(`tier_${dialog.tier}`), n: access.regens ?? 0 })
-                : access?.cost === "none"
-                  ? t("cadDialogAdmin", { tier: t(`tier_${dialog.tier}`) })
-                  : t("cadDialogBody", { tier: t(`tier_${dialog.tier}`), n: cadSessionCharge(access?.cost).credits, qar: CREDIT_QAR, days: REDEEM_DAYS })}
+              {tl("cadDialog", { tier: t(`tier_${dialog.tier}`) })}
             </p>
-            <Link
-              href="/pricing#credits"
-              target="_blank"
-              className="inline-flex min-h-11 items-center text-sm font-semibold text-cobalt hover:text-cobalt-hover"
-            >
-              {t("howCreditsLink")}
-            </Link>
             <div className="flex items-center justify-end gap-3">
               <SoftButton onClick={() => setDialog(null)} disabled={busy}>
                 {t("cancel")}

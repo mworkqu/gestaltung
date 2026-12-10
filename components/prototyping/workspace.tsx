@@ -96,7 +96,6 @@ import { BomTable, CostSummary } from "@/components/prototyping/bom-table";
 import { PaymentCard } from "@/components/prototyping/payment-card";
 import { BoardChoice, GenerateComponents, LevelFlags, PowerChoice } from "@/components/prototyping/electronics-route";
 import { CadCard } from "@/components/credits/cad-card";
-import { CreditsBadge } from "@/components/credits/credits-badge";
 import type { BuildRoute } from "@/lib/prototyping/analysis";
 import { DimensionDrawings } from "@/components/prototyping/dimension-drawings";
 import { NetlistView } from "@/components/prototyping/netlist-view";
@@ -437,7 +436,6 @@ export function PrototypingWorkspace({
       {back}
       {rest ?? <span className="flex-1" />}
       <div className="flex items-center gap-2">
-        <CreditsBadge />
         <CartIcon />
         <LanguageSwitcher currentLocale={locale} />
         <HeaderAuthLink isRtl={isRtl} />

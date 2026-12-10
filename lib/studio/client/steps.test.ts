@@ -16,7 +16,6 @@ import {
   passedAnswers,
   historyFrom,
   initialStep,
-  looksLeftFromVersions,
   nextInstanceId,
   sameSpec,
   stepDone,
@@ -128,9 +127,6 @@ describe("studio flow", () => {
 
   it("small helpers", () => {
     expect(nextInstanceId("led_5mm", [{ instanceId: "led_5mm_1" }])).toBe("led_5mm_2");
-    expect(looksLeftFromVersions(1)).toBe(2);
-    expect(looksLeftFromVersions(3)).toBe(0);
-    expect(looksLeftFromVersions(4)).toBe(2);
     expect(fileSlug("My Desk Lamp!")).toBe("my-desk-lamp");
     expect(fileSlug("مصباح")).toBe("design");
   });

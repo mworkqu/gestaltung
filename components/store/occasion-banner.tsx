@@ -18,8 +18,7 @@ import { cn } from "@/lib/utils";
 // date) as a slim dated strip with a link to its collection page, or nothing.
 // Server component, cookie-free: the pages that render it stay static / ISR
 // (the date is read at render time and refreshed with the 5-minute cache).
-// Rendered under the v2 home and v2 store heroes and at the top of the
-// default /store listing. Occasion text comes from the data; only the chrome
+// Rendered at the top of the default /store listing. Occasion text comes from the data; only the chrome
 // ("On now", "Shop the collection") comes from the Occasions messages.
 export async function OccasionBanner({ locale }: { locale: string }) {
   const occasions = await getOccasions();
@@ -38,25 +37,25 @@ export async function OccasionBanner({ locale }: { locale: string }) {
   return (
     <section
       aria-label={title}
-      className="neu animate-fade-up flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-8"
+      className="g-card flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
     >
       <div className="min-w-0 space-y-1">
-        <p className="kicker text-azure">
+        <p className="text-sm font-semibold text-signal">
           {t("onNow")}
-          <span className="text-mutedtext"> · {range}</span>
+          <span className="font-normal text-steel"> · {range}</span>
         </p>
-        <p className="title-card text-heading">
+        <p className="text-lg font-semibold text-navy">
           <IsolatedTitle text={title} locale={locale} />
         </p>
         {line && (
-          <p className="text-sm leading-relaxed text-body">
+          <p className="text-sm leading-relaxed text-steel">
             <IsolatedTitle text={line} locale={locale} />
           </p>
         )}
       </div>
       <Link
         href={occasionHref(occasion)}
-        className="inline-flex min-h-11 shrink-0 items-center gap-1 self-start text-sm font-semibold text-cobalt hover:text-cobalt-hover sm:self-center"
+        className="g-link inline-flex min-h-11 shrink-0 items-center gap-1 self-start sm:self-center"
       >
         {t("shop")}
         <ArrowRight className={cn("h-4 w-4", locale === "ar" && "-scale-x-100")} aria-hidden />

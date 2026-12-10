@@ -52,16 +52,11 @@ export async function PartCard({
   // word) and keeps the full title in title/aria-label.
   const shownName = locale === "ar" ? truncateAtWord(name) : name;
 
-  // Phones show two cards per row (~165 px each), so the card gets tighter
-  // padding and type below sm, and its buttons may wrap to two lines instead
-  // of overflowing ("Added — View cart", "Request this item").
-  const cardBtn = "w-full max-sm:h-auto max-sm:whitespace-normal max-sm:px-2 max-sm:py-2 max-sm:leading-tight";
-
   return (
-    <div className="neu flex min-w-0 flex-col overflow-hidden max-sm:rounded-2xl">
+    <div className="g-card flex min-w-0 flex-col overflow-hidden">
       <HoverPrefetchLink
         href={`/store/${part.sku}`}
-        className="block aspect-square overflow-hidden bg-panel"
+        className="block aspect-[4/3] overflow-hidden bg-well"
         aria-label={name}
       >
         {imageUrl ? (
@@ -76,47 +71,45 @@ export async function PartCard({
             loading={priority ? "eager" : "lazy"}
             fetchPriority={priority ? "high" : undefined}
             decoding="async"
-            className="h-full w-full object-contain transition-transform duration-300 hover:scale-105"
+            className="h-full w-full object-contain p-3"
           />
         ) : (
           <GearPlaceholder className="h-full w-full" />
         )}
       </HoverPrefetchLink>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-2 p-2.5 sm:gap-3 sm:p-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3 sm:p-3.5">
         <HoverPrefetchLink
           href={`/store/${part.sku}`}
-          className="line-clamp-2 break-words max-md:min-h-11 text-[13px] font-semibold leading-snug text-heading transition-colors hover:text-cobalt sm:text-sm"
+          className="line-clamp-2 break-words text-[15px] font-semibold leading-snug text-navy hover:text-signal"
           title={name}
           aria-label={name}
         >
           <IsolatedTitle text={shownName} locale={locale} />
         </HoverPrefetchLink>
 
-        <div>
-          <ArrivalBadge
-            leadClass={part.lead_time_class}
-            date={arrives}
-            className="max-sm:whitespace-normal max-sm:rounded-lg max-sm:leading-tight"
-          />
-        </div>
+        <ArrivalBadge leadClass={part.lead_time_class} date={arrives} />
+        {showMinOrder(part.min_order_qty) && (
+          <p className="text-xs text-steel">{t("minOrder", { qty: part.min_order_qty })}</p>
+        )}
 
-        <div className="mt-auto space-y-2">
-          <p className="text-sm font-bold text-heading sm:text-base">
+        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+          <p dir="ltr" className="min-w-0 text-start font-bold text-navy">
             {formatPrice(part.unit_price, locale)}
           </p>
-          {showMinOrder(part.min_order_qty) && (
-            <p className="text-[11px] text-mutedtext">{t("minOrder", { qty: part.min_order_qty })}</p>
-          )}
           <AddToCartButton
             part={{ id: part.id, min_order_qty: part.min_order_qty, ...(upsell ? { sku: part.sku } : {}) }}
-            className={cardBtn}
             upsell={upsell}
           />
-          {canRequestItem(part.lead_time_class) && (
-            <RequestItemButton partId={part.id} partName={name} size="sm" className={cardBtn} />
-          )}
         </div>
+        {canRequestItem(part.lead_time_class) && (
+          <RequestItemButton
+            partId={part.id}
+            partName={name}
+            size="sm"
+            className="w-full max-sm:h-auto max-sm:whitespace-normal max-sm:px-2 max-sm:py-2 max-sm:leading-tight"
+          />
+        )}
       </div>
     </div>
   );

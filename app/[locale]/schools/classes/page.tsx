@@ -1,20 +1,17 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { ArrowRight, GraduationCap, MessageCircle, Printer, Wallet } from "lucide-react";
+import { ArrowRight, GraduationCap, Printer } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
-import { Button } from "@/components/ui/button";
 import { Ltr } from "@/components/ltr-isolate";
 import { ClassCreateForm } from "@/components/schools/class-create-form";
 import { ClassRowActions } from "@/components/schools/class-row-actions";
-import { getContactPhone } from "@/lib/contact-phone-server";
-import { whatsappLink } from "@/lib/contact-phone";
 import { createClient } from "@/lib/supabase/server";
-import { getSchoolPricing } from "@/lib/store/public-catalog";
 import { cn } from "@/lib/utils";
 import { isMissing } from "./missing";
 
 // Private: the teacher's own classes. The layout holds the auth gate and
-// force-dynamic.
+// force-dynamic. No balances or buy buttons (owner, Dec 2026); team projects
+// are still metered on the server against the teacher's allowance.
 
 type ClassRow = { id: string; name: string; school_name: string; join_code: string; archived: boolean };
 
@@ -25,11 +22,7 @@ export default async function SchoolClassesPage({ params }: { params: Promise<{ 
   const isRtl = locale === "ar";
   const supabase = await createClient();
 
-  const [t, pricing, phone] = await Promise.all([
-    getTranslations("SchoolClasses"),
-    getSchoolPricing(),
-    getContactPhone(),
-  ]);
+  const [t, tl] = await Promise.all([getTranslations("SchoolClasses"), getTranslations("R.limit")]);
 
   // Classes under RLS (the teacher's own), newest first.
   const { data: classData, error: classError } = await supabase
@@ -49,24 +42,6 @@ export default async function SchoolClassesPage({ params }: { params: Promise<{ 
     for (const row of (teamData ?? []) as { class_id: string }[])
       counts.set(row.class_id, (counts.get(row.class_id) ?? 0) + 1);
   }
-
-  // The teacher's own balance (0042 credit_summary); null before 0042 or on error.
-  const { data: summaryData, error: summaryError } = await supabase.rpc("credit_summary");
-  if (summaryError && !isMissing(summaryError))
-    console.error("[schools] credit_summary failed:", summaryError.message);
-  const summary = (summaryData ?? null) as { wiring?: number; cad?: number } | null;
-  const wiring = String(Math.max(0, Math.trunc(Number(summary?.wiring) || 0)));
-  const cad = String(Math.max(0, Math.trunc(Number(summary?.cad) || 0)));
-
-  const buyHref = whatsappLink(
-    phone,
-    t("buyCreditsMessage", {
-      classCredits: String(pricing.class_pack.credits),
-      classQar: String(pricing.class_pack.qar),
-      teamCredits: String(pricing.team_pack.credits),
-      teamQar: String(pricing.team_pack.qar),
-    }),
-  );
 
   const open = classes.filter((c) => !c.archived);
   const archived = classes.filter((c) => c.archived);
@@ -118,28 +93,8 @@ export default async function SchoolClassesPage({ params }: { params: Promise<{ 
           <GraduationCap className="h-7 w-7 shrink-0 text-cobalt" strokeWidth={1.5} aria-hidden />
           {t("heading")}
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-body sm:text-base">{t("intro")}</p>
+        <p className="max-w-2xl text-sm leading-relaxed text-body sm:text-base">{tl("classesIntro")}</p>
       </header>
-
-      {/* Credits */}
-      <section className="neu card-pad">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 space-y-2">
-            <h2 className="flex items-center gap-2 title-section">
-              <Wallet className="h-5 w-5 text-cobalt" strokeWidth={1.5} aria-hidden />
-              {t("balanceHeading")}
-            </h2>
-            <p className="text-base font-semibold text-heading">{t("balanceText", { wiring, cad })}</p>
-            <p className="max-w-xl text-sm leading-relaxed text-mutedtext">{t("balanceNote")}</p>
-          </div>
-          <Button asChild size="lg" className="w-full shrink-0 rounded-full sm:w-auto">
-            <a href={buyHref} target="_blank" rel="noopener noreferrer">
-              <MessageCircle className="h-4 w-4" strokeWidth={1.5} aria-hidden />
-              {t("buyCredits")}
-            </a>
-          </Button>
-        </div>
-      </section>
 
       {/* Open classes */}
       <section className="neu card-pad">

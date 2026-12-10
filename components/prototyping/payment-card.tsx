@@ -1,7 +1,7 @@
 "use client";
 
 // Payment summary on the project's Quote step (reviewer + owner, 2026-09-28).
-// Payment-ready without a gateway: AI generations priced per call (QAR 20, the credit price),
+// Payment-ready without a gateway: AI generations priced per call,
 // parts to buy now, the total, and what's due — 0 while it's free during
 // launch. Ways to pay: the three real methods (cash on delivery, Fawran, bank
 // transfer) and in person at our office after a free chat. No card row until
@@ -25,6 +25,7 @@ type Charges = { calls: number; per_call_qar: number; charging: boolean };
 export function PaymentCard({ projectId, partsQar }: { projectId: string; partsQar: number | null }) {
   const t = useTranslations("Payment");
   const tPay = useTranslations("PayMethods");
+  const tl = useTranslations("R.limit");
   const locale = useLocale();
   const [charges, setCharges] = useState<Charges | null>(null);
 
@@ -67,13 +68,8 @@ export function PaymentCard({ projectId, partsQar }: { projectId: string; partsQ
             {partsQar === null ? <Skeleton className="h-4 w-20" /> : money(charges.charging ? s.totalQar : s.lines[1].amountQar)}
           </dd>
         </div>
-        {!charges.charging && (
-          <div className="flex justify-between gap-3 text-emerald-700">
-            <dt className="font-semibold">{t("freeDuringLaunch")}</dt>
-          </div>
-        )}
       </dl>
-      <p className="text-[11px] text-mutedtext">{t("partsNote")}</p>
+      <p className="text-[11px] text-mutedtext">{tl("partsNote")}</p>
 
       <div className="space-y-1.5 text-[12.5px]">
         <p className="font-semibold text-heading">{t("waysToPay")}</p>

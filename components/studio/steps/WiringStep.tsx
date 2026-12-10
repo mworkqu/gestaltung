@@ -1,9 +1,9 @@
 "use client";
 
 // Step 3 · Your wiring. "Draw my wiring" → POST /api/studio/wiring (our rules,
-// no AI; every circuit costs 1 wiring credit exactly like the client
-// workspace: "(1 credit)", "(free)" only when the DB says the step costs
-// nothing; 401/402 → the same AccessNote). The result is the schematic SVG we
+// no AI; the server meters every circuit against the wiring allowance exactly
+// like the client workspace, no cost is shown (owner, Dec 2026); 401/402 → the
+// same AccessNote). The result is the schematic SVG we
 // generate ourselves (renderSchematicSVG escapes every text), shown in a
 // zoomable, left-to-right frame, plus the summary line and the plain checks.
 
@@ -71,9 +71,9 @@ export function WiringStep({
 }) {
   const { getPart } = useStudioLibrary();
   const t = useTranslations("Studio");
+  const tl = useTranslations("R.limit");
   const { locale } = ctx;
   const access = useCanUse("wiring", ctx.api.mode === "live" ? ctx.projectId : null);
-  const free = access?.cost === "none";
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
@@ -141,7 +141,7 @@ export function WiringStep({
     if (svg) downloadBlob(`${fileSlug(ctx.projectName)}-wiring.svg`, exportSVG(svg), "image/svg+xml");
   }
 
-  const drawLabel = free ? t("wiringDrawFree") : t("wiringDrawCredit");
+  const drawLabel = tl("drawWiring");
 
   return (
     <StepFrame

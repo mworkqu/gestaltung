@@ -18,6 +18,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Inquiry } from "@/lib/supabase/types";
 
 import { rewardPrint, saveLeadQuote } from "../actions";
+import { ConceptQuoteCards } from "./concept-quote-cards";
 import { requireSuperAdmin } from "@/lib/auth/guards";
 import { intlTag, asLocale } from "@/lib/locale";
 import { UUID_RE } from "@/lib/uuid";
@@ -27,6 +28,10 @@ import { UUID_RE } from "@/lib/uuid";
 // (QAR)" + note → saved on the lead, shown to the client on their request
 // page. super_admin only (redirect here, RLS on the row). Before 0073 runs the
 // lead still shows, with "Run migration 0073 first".
+// Redesign (0117): the engineer's "Concept" and line-item "Quote" cards, whose
+// client links are /concept/<token> and /quote/<token>; before 0117 runs both
+// cards are one "Run migration 0117 first" line. The single-total QuoteForm
+// below stays; sending a line-item quote also sets final_quote_qar.
 
 export const dynamic = "force-dynamic";
 
@@ -137,6 +142,8 @@ export default async function LeadDetailPage({
           </form>
         </section>
       )}
+
+      <ConceptQuoteCards lead={lead} locale={locale} supabase={supabase} dateFmt={dateFmt} />
 
       {!migrated ? (
         <p className="neu p-5 text-sm font-semibold text-heading" data-testid="lead-run-migration">

@@ -7,9 +7,8 @@
 // source are chosen from what is already known (lib/prototyping/auto-electronics)
 // and saved in one write.
 //
-// The button's cost word follows the credit rules exactly (lib/credits): every
-// circuit costs one credit, only an admin is free, and anything unknown reads
-// as a credit, never as free.
+// The button shows no cost (owner, Dec 2026); the server still checks and
+// spends the wiring allowance (lib/credits) and a refusal shows AccessNote.
 
 import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -23,7 +22,6 @@ import { creditsChanged, useCanUse } from "@/lib/credits/client/use-credits";
 import { createClient } from "@/lib/supabase/client";
 import type { LineMatch, ProjectBom } from "@/lib/prototyping/bom";
 import { autoSetup } from "@/lib/prototyping/auto-electronics";
-import { wiringCostKind } from "@/lib/prototyping/client-steps";
 import { hardRules, type ProjectNetlist } from "@/lib/prototyping/netlist";
 import { loadExamplePhotos } from "@/lib/prototyping/example-photos";
 import { plainComponentLabels, plainNetLabels, plainPartName, plainPinLabel, type PlainWords } from "@/lib/prototyping/plain-names";
@@ -51,6 +49,7 @@ export function ClientWiring({
   patchProject: (changes: ProjectPatch) => PromiseLike<{ error: unknown }>;
 }) {
   const t = useTranslations("ClientView");
+  const tl = useTranslations("R.limit");
   const locale = asLocale(useLocale());
   const access = useCanUse("wiring", project.id);
   const [busy, setBusy] = useState(false);
@@ -58,7 +57,6 @@ export function ClientWiring({
   const [blocked, setBlocked] = useState<string | null>(null);
 
   const hasList = (bom?.lines ?? []).some((l) => l.kind === "electronics");
-  const cost = wiringCostKind(access);
   const hard = useMemo(() => (netlist ? hardRules(netlist) : []), [netlist]);
   const products = useMemo(() => wiringProducts(bom?.lines ?? [], matches, locale), [bom, matches, locale]);
 
@@ -151,7 +149,7 @@ export function ClientWiring({
     setBusy(false);
   }
 
-  const label = (drawn: boolean) => t(drawn ? (cost === "free" ? "wiringRedrawFree" : "wiringRedrawCredit") : cost === "free" ? "wiringDrawFree" : "wiringDrawCredit");
+  const label = (drawn: boolean) => tl(drawn ? "redrawWiring" : "drawWiring");
 
   if (!hasList) return <p className="text-sm text-mutedtext">{t("wiringNeedParts")}</p>;
 

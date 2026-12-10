@@ -2,7 +2,6 @@
 
 import { useLocale, useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/navigation";
 import { IsolatedTitle } from "@/components/ltr-isolate";
 import { formatPrice } from "@/lib/parts/format";
 import { formatDeliveryDate, type ShippingTier } from "@/lib/store/delivery";
@@ -15,7 +14,6 @@ export function OrderSummary({
   toConfirm,
   kitDiscountQar,
   creditQar,
-  creditExpiry,
   hasCredits,
   tier,
   doSplit,
@@ -29,9 +27,8 @@ export function OrderSummary({
   /** Line is "available on request" (date to be confirmed). */
   toConfirm: (i: CartItem) => boolean;
   kitDiscountQar: number;
+  /** The server's spent-allowance refund (redeem_credits), shown as a plain discount. */
   creditQar: number;
-  /** credit_summary.next_expiry. */
-  creditExpiry: string | null;
   /** A credit summary has loaded. */
   hasCredits: boolean;
   tier: ShippingTier;
@@ -46,7 +43,7 @@ export function OrderSummary({
   const t = useTranslations("Checkout");
   const tParts = useTranslations("Parts");
   const tD = useTranslations("Delivery");
-  const tCr = useTranslations("Credits");
+  const tl = useTranslations("R.limit");
   const locale = useLocale();
 
   return (
@@ -84,25 +81,9 @@ export function OrderSummary({
         </div>
       )}
       {creditQar > 0 && hasCredits && (
-        <div className="space-y-0.5 text-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-mutedtext">{tCr("checkoutLine")}</span>
-            <span className="tabular-nums text-buy">−{formatPrice(creditQar, locale)}</span>
-          </div>
-          {creditExpiry && (
-            <p className="text-[11px] text-faint">
-              {tCr("checkoutExpiry", {
-                date: new Date(creditExpiry).toLocaleDateString(locale === "ar" ? "ar-QA" : "en-GB", {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                }),
-              })}{" "}
-              <Link href="/pricing#credits" className="font-semibold text-cobalt hover:underline">
-                {tCr("howCreditsLink")}
-              </Link>
-            </p>
-          )}
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-mutedtext">{tl("discount")}</span>
+          <span className="tabular-nums text-buy">−{formatPrice(creditQar, locale)}</span>
         </div>
       )}
       <div className="flex items-center justify-between text-sm">

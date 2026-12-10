@@ -1,16 +1,12 @@
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { ArrowRight, MessageCircle, Printer } from "lucide-react";
+import { ArrowRight, Printer } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
-import { Button } from "@/components/ui/button";
 import { Ltr } from "@/components/ltr-isolate";
 import { BuyForClass, RequestInvoiceButton, type ClassCartRow } from "@/components/schools/buy-for-class";
 import { CopyCodeButton } from "@/components/schools/class-row-actions";
-import { getContactPhone } from "@/lib/contact-phone-server";
-import { whatsappLink } from "@/lib/contact-phone";
 import { createClient } from "@/lib/supabase/server";
-import { getSchoolPricing } from "@/lib/store/public-catalog";
 import { SITE_URL } from "@/lib/seo";
 import { joinUrl } from "@/lib/schools/join-code";
 import {
@@ -40,11 +36,7 @@ export default async function ClassPage({ params }: { params: Promise<{ locale: 
   const isRtl = lang === "ar";
   const supabase = await createClient();
 
-  const [t, pricing, phone] = await Promise.all([
-    getTranslations("SchoolClasses"),
-    getSchoolPricing(),
-    getContactPhone(),
-  ]);
+  const t = await getTranslations("SchoolClasses");
 
   const { data: classData, error: classError } = await supabase
     .from("school_classes")
@@ -84,22 +76,6 @@ export default async function ClassPage({ params }: { params: Promise<{ locale: 
     for (const p of (projectRows ?? []) as { id: string; name: string | null; studio: unknown }[]) {
       docs.set(p.id, parseStudioDoc(p.studio));
       names.set(p.id, p.name ?? "");
-    }
-  }
-
-  // Credits used per team: the teacher owns every 'spend:<project_id>' row.
-  const spendPerProject = new Map<string, number>();
-  if (projectIds.length > 0) {
-    const { data: ledger, error: ledgerError } = await supabase
-      .from("credits_ledger")
-      .select("reason, delta")
-      .in("reason", projectIds.map((p) => `spend:${p}`))
-      .lt("delta", 0);
-    if (ledgerError && !isMissing(ledgerError))
-      console.error("[schools] credits_ledger read failed:", ledgerError.message);
-    for (const row of (ledger ?? []) as { reason: string; delta: number }[]) {
-      const projectId = row.reason.slice("spend:".length);
-      spendPerProject.set(projectId, (spendPerProject.get(projectId) ?? 0) + 1);
     }
   }
 
@@ -157,15 +133,6 @@ export default async function ClassPage({ params }: { params: Promise<{ locale: 
   });
 
   const link = joinUrl(SITE_URL, klass.join_code, "ar");
-  const buyHref = whatsappLink(
-    phone,
-    t("buyCreditsMessage", {
-      classCredits: String(pricing.class_pack.credits),
-      classQar: String(pricing.class_pack.qar),
-      teamCredits: String(pricing.team_pack.credits),
-      teamQar: String(pricing.team_pack.qar),
-    }),
-  );
   const arrow = cn("h-4 w-4", isRtl && "-scale-x-100");
 
   return (
@@ -225,13 +192,12 @@ export default async function ClassPage({ params }: { params: Promise<{ locale: 
           <p className="text-sm text-mutedtext">{t("teamsEmpty")}</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] border-collapse text-sm">
+            <table className="w-full min-w-[32rem] border-collapse text-sm">
               <thead>
                 <tr className="border-b border-borderstrong/60 text-start">
                   <th className="px-3 py-2 text-start text-xs font-semibold text-mutedtext">{t("colTeam")}</th>
                   <th className="px-3 py-2 text-start text-xs font-semibold text-mutedtext">{t("colStep")}</th>
                   <th className="px-3 py-2 text-start text-xs font-semibold text-mutedtext">{t("colParts")}</th>
-                  <th className="px-3 py-2 text-start text-xs font-semibold text-mutedtext">{t("colCredits")}</th>
                   <th className="px-3 py-2 text-start text-xs font-semibold text-mutedtext">
                     <span className="sr-only">{t("openTeam")}</span>
                   </th>
@@ -258,9 +224,6 @@ export default async function ClassPage({ params }: { params: Promise<{ locale: 
                               total: money(parts.goodsQar),
                             })
                           : t("partsNone")}
-                      </td>
-                      <td className="px-3 py-3 align-top text-body">
-                        {t("creditsUsed", { count: String(spendPerProject.get(team.project_id) ?? 0) })}
                       </td>
                       <td className="px-3 py-3 align-top">
                         <Link
@@ -298,14 +261,6 @@ export default async function ClassPage({ params }: { params: Promise<{ locale: 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <BuyForClass locale={lang} classId={klass.id} rows={cartRows} pieces={summary.partCount} />
           <RequestInvoiceButton locale={lang} classId={klass.id} />
-        </div>
-        <div className="mt-6 flex flex-wrap items-center gap-4">
-          <Button asChild size="lg" variant="secondary" className="w-full rounded-full sm:w-auto">
-            <a href={buyHref} target="_blank" rel="noopener noreferrer">
-              <MessageCircle className="h-4 w-4" strokeWidth={1.5} aria-hidden />
-              {t("buyCredits")}
-            </a>
-          </Button>
         </div>
       </section>
     </div>

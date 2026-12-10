@@ -256,13 +256,6 @@ export function nextInstanceId(partId: string, taken: readonly { instanceId: str
   return `${partId}_${n}`;
 }
 
-/** "Try another look" versions left, when the server did not say (after a reload). */
-export function looksLeftFromVersions(versions: number): number {
-  if (versions <= 0) return 0;
-  const used = ((versions - 1) % 3) + 1;
-  return 3 - used;
-}
-
 /** A file-name-safe slug of the project name ("my-desk-lamp"). */
 export function fileSlug(name: string | null | undefined): string {
   const s = (name ?? "")

@@ -3,13 +3,13 @@ import { useTranslations } from "next-intl";
 import type { LeadTimeClass } from "@/lib/store/sourcing";
 import { cn } from "@/lib/utils";
 
+// Flat text, no pill: green when it is on the shelf, steel for the rest.
 const STYLES: Record<LeadTimeClass | "on_request", string> = {
-  // emerald-800: the -700 pair measured 4.47:1, just under AA (see arrival-badge).
-  in_stock: "bg-emerald-500/10 text-emerald-800",
-  "3_5_days": "bg-sky-500/10 text-sky-700",
-  "1_2_weeks": "bg-indigo-500/10 text-indigo-700",
-  "2_4_weeks": "bg-violet-500/10 text-violet-700",
-  on_request: "bg-slate-500/10 text-slate-600",
+  in_stock: "text-green-700",
+  "3_5_days": "text-steel",
+  "1_2_weeks": "text-steel",
+  "2_4_weeks": "text-steel",
+  on_request: "text-steel",
 };
 
 // A product's lead-time class (Task 18a). Never "out of stock", never a stock
@@ -41,7 +41,7 @@ export function LeadTimeBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold",
+        "inline-flex items-center text-[13px] font-medium leading-snug",
         STYLES[key],
         className
       )}

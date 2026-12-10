@@ -1,129 +1,72 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import { Banknote, Landmark, Mail, MapPin, MessageCircle, Zap, type LucideIcon } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
+import type { Locale } from "@/i18n/routing";
 import { COMPANY, COMPANY_ADDRESS } from "@/lib/company";
+import { ccPath } from "@/lib/cad-champions/routes";
 import { getContactPhone } from "@/lib/contact-phone-server";
-import type { PaymentMethod } from "@/lib/company";
 import { LEGAL_KEYS, LEGAL_SLUGS } from "@/lib/legal/content";
 import { asLocale } from "@/lib/locale";
 
-const EMAIL = "info@gestaltung360.com";
-
-// Payment chips: plain icon + label, no card logos (cards are not accepted).
-const PAY_ICONS: Record<PaymentMethod, LucideIcon> = {
-  cash_on_delivery: Banknote,
-  fawran: Zap,
-  bank_transfer: Landmark,
-};
-
+// Site footer (redesign, Dec 2026). Row 1 is the approved board: the registered
+// company and address, then Education · About · Help · WhatsApp. Row 2 keeps
+// what the old footer and header carried and a visitor or reviewer still needs:
+// the policies, the C.R. number, payment methods, and the links that left the
+// header (CAD Champions) and the long info column.
 export async function Footer() {
-  const locale = await getLocale();
-  const t = await getTranslations("Footer");
-  const tNav = await getTranslations("Nav");
+  const locale = asLocale(await getLocale());
+  const t = await getTranslations("R.chrome");
+  const tOld = await getTranslations("Footer");
   const tLegal = await getTranslations("Legal");
   const tPay = await getTranslations("PayMethods");
   const phone = await getContactPhone();
+  const legalName = locale === "ar" ? COMPANY.legalNameAr : COMPANY.legalNameEn;
 
-  const infoLinks = [
-    { href: "/how-it-works", label: tNav("howItWorks") },
-    { href: "/connect", label: t("connect") },
-    { href: "/about", label: tNav("about") },
-    { href: "/students", label: t("students") },
-    { href: "/schools", label: t("schools") },
-    { href: "/institutions", label: t("institutions") },
-    { href: "/partners/schools", label: t("partners") },
-    { href: "/trust", label: t("trust") },
-    { href: "/pricing", label: t("pricing") },
-    { href: "/contact", label: tNav("contact") },
+  const link = "inline-flex min-h-11 items-center text-steel transition-colors hover:text-navy";
+  const main = [
+    { href: "/schools", label: t("education") },
+    { href: "/about", label: t("about") },
+    { href: "/contact", label: t("help") },
   ];
-  const policyLinks = LEGAL_SLUGS.map((slug) => ({
-    href: `/${slug}`,
-    label: tLegal(`${LEGAL_KEYS[slug]}Footer`),
-  }));
-  const methods: PaymentMethod[] = ["cash_on_delivery", "fawran", "bank_transfer"];
-
-  // 44 px minimum tap target on every link.
-  const linkCls =
-    "inline-flex min-h-11 items-center text-sm text-mutedtext transition-colors hover:text-heading";
-  const heading = "text-[11px] font-semibold uppercase tracking-wider text-heading rtl:normal-case rtl:tracking-normal";
+  const more = [
+    { href: "/how-it-works", label: t("howItWorks") },
+    { href: "/trust", label: t("trust") },
+    { href: "/connect", label: t("connect") },
+    ...LEGAL_SLUGS.map((slug) => ({ href: `/${slug}`, label: tLegal(`${LEGAL_KEYS[slug]}Footer`) })),
+  ];
+  const pay = (["cash_on_delivery", "fawran", "bank_transfer"] as const).map((m) => tPay(`${m}_title`)).join(" · ");
 
   return (
-    <footer className="container pb-8 pt-4">
-      <div className="neu flex flex-col gap-6 px-6 py-6">
-        {/* P1-09: why the studio exists, two sentences, above the link columns. */}
-        <p className="max-w-2xl border-b border-borderstrong/40 pb-5 text-sm leading-relaxed text-mutedtext">
-          {t("why")}
-        </p>
-        <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-1">
-            <h2 className={heading}>{t("contactTitle")}</h2>
-            <a
-              href={phone.whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`${linkCls} gap-2`}
-            >
-              <MessageCircle className="h-4 w-4 shrink-0 text-cobalt" aria-hidden />
-              <span dir="ltr">{phone.display}</span>
-            </a>
-            <a href={`mailto:${EMAIL}`} className={`${linkCls} gap-2`}>
-              <Mail className="h-4 w-4 shrink-0 text-cobalt" aria-hidden />
-              <span dir="ltr">{EMAIL}</span>
-            </a>
-            <p className="flex items-start gap-2 py-2 text-sm text-mutedtext">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-cobalt" aria-hidden />
-              {COMPANY_ADDRESS[asLocale(locale)]}
-            </p>
-          </div>
-
-          <nav aria-label={t("infoTitle")} className="space-y-1">
-            <h2 className={heading}>{t("infoTitle")}</h2>
-            <ul>
-              {infoLinks.map((l) => (
-                <li key={l.href}>
-                  <Link href={l.href} className={linkCls}>
-                    {l.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-
-          <nav aria-label={t("policiesTitle")} className="space-y-1">
-            <h2 className={heading}>{t("policiesTitle")}</h2>
-            <ul>
-              {policyLinks.map((l) => (
-                <li key={l.href}>
-                  <Link href={l.href} className={linkCls}>
-                    {l.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-
-          <div className="space-y-3">
-            <h2 className={heading}>{t("payTitle")}</h2>
-            <ul className="flex flex-wrap gap-2">
-              {methods.map((m) => {
-                const Icon = PAY_ICONS[m];
-                return (
-                  <li
-                    key={m}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-panel px-3 py-1.5 text-xs font-medium text-heading shadow-neu-sm"
-                  >
-                    <Icon className="h-3.5 w-3.5 text-cobalt" strokeWidth={1.75} aria-hidden />
-                    {tPay(`${m}_title`)}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </div>
-
-        <p className="border-t border-borderstrong/40 pt-4 text-center text-xs text-mutedtext sm:text-start">
-          {t("crLine", { number: COMPANY.crNumber })}
+    <footer className="mt-10 border-t border-line bg-white text-sm text-steel">
+      <div className="g-container flex flex-wrap items-center justify-between gap-x-8 gap-y-1 pt-5">
+        <span>
+          {legalName} · {COMPANY_ADDRESS[locale]}
+        </span>
+        <nav aria-label={t("footerNav")} className="flex flex-wrap gap-x-5">
+          {main.map((l) => (
+            <Link key={l.href} href={l.href} className={link}>
+              {l.label}
+            </Link>
+          ))}
+          <a href={phone.whatsappUrl} target="_blank" rel="noopener noreferrer" className={link}>
+            WhatsApp
+          </a>
+        </nav>
+      </div>
+      <div className="g-container flex flex-wrap items-center justify-between gap-x-8 gap-y-1 border-t border-line/70 pb-6 pt-2 text-[13px]">
+        <nav aria-label={t("moreNav")} className="flex flex-wrap gap-x-5">
+          {more.map((l) => (
+            <Link key={l.href} href={l.href} className={link}>
+              {l.label}
+            </Link>
+          ))}
+          {/* A plain <a>: CAD Champions URLs carry their own locale segment. */}
+          <a href={ccPath(locale as Locale)} className={link}>
+            {t("cadChampions")}
+          </a>
+        </nav>
+        <p className="py-2">
+          {tOld("crLine", { number: COMPANY.crNumber })} · {t("payLine", { methods: pay })}
         </p>
       </div>
     </footer>

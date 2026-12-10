@@ -31,12 +31,11 @@ async function productPaths(page: Page, locale: Loc): Promise<string[]> {
 
 for (const locale of LOCALES) {
   test.describe(`store [${locale}]`, () => {
-    test("home has the store search form", async ({ page }) => {
-      await page.goto(`/${locale}`);
+    // The redesigned Home has no search box; search lives on the Shop page.
+    test("the shop page has the search box", async ({ page }) => {
+      await page.goto(`/${locale}/store`);
       await expectLocale(page, locale);
-      const form = page.locator(`form[action="/${locale}/store"]`);
-      await expect(form).toHaveCount(1);
-      await expect(form.locator('input[name="q"]')).toBeVisible();
+      await expect(page.locator("#store-search")).toBeVisible();
     });
 
     test("search -> results -> product (Add to cart, upsell) -> checkout redirects to the empty cart", async ({ page }) => {

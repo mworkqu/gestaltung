@@ -5,8 +5,7 @@ import { MyProjectsLink } from "@/components/projects/my-projects-link";
 import { NewProjectForm } from "@/components/projects/new-project-form";
 import { cn } from "@/lib/utils";
 import { MessagesScope } from "@/components/i18n/messages-scope";
-import { DescribeIdea } from "@/components/projects/describe-idea";
-import { providerStatus } from "@/lib/prototyping/providers";
+import { BriefPage } from "@/components/brief/brief-page";
 import { TurnstileChallenge } from "@/components/turnstile-challenge";
 import { turnstileEnabledForPages } from "@/lib/turnstile-server";
 import { getServicePrices } from "@/lib/store/public-catalog";
@@ -21,21 +20,25 @@ export async function generateMetadata({
 }) {
   const { locale } = await params;
   const forDrawing = (await searchParams).for === "drawing";
+  if (!forDrawing) {
+    const r = await getTranslations({ locale, namespace: "R.brief" });
+    return pageMetadata({ locale, path: "/projects/new", title: r("metaTitle"), description: r("metaDescription") });
+  }
   const t = await getTranslations({ locale, namespace: "Projects" });
   return pageMetadata({
     locale,
     path: "/projects/new",
-    title: forDrawing ? t("drawingPageTitle") : t("newPageTitle"),
-    description: forDrawing ? t("drawingIntro") : t("metaDescription"),
+    title: t("drawingPageTitle"),
+    description: t("drawingIntro"),
   });
 }
 
-// No sign-in wall. The anonymous session is created on the first write.
-// Plain /projects/new is "Describe your idea" (P1-11 / CC-1): a chat whose
-// first message creates the project (components/projects/describe-idea.tsx).
-// With no AI provider configured it falls back to the name form below.
-// `?for=drawing` is the drawing-request variant: "drawing request" wording,
-// and of the three explanation lines only "why your number" applies.
+// No sign-in wall. Plain /projects/new is "Start a project" (redesign, Dec
+// 2026): the seven-step, problem-first project brief (components/brief). It
+// is sent as a lead (/api/store-lead, source project_brief); no project is
+// created. `/order` redirects here (next.config.mjs).
+// `?for=drawing` is the drawing-request form (unchanged): "drawing request"
+// wording, and of the three explanation lines only "why your number" applies.
 export default async function NewProjectPage({
   params,
   searchParams,
@@ -47,11 +50,7 @@ export default async function NewProjectPage({
   const forDrawing = (await searchParams).for === "drawing";
   setRequestLocale(locale);
 
-  if (!forDrawing) {
-    // Only the provider's public name crosses to the client — never its key.
-    const { destination } = await providerStatus();
-    if (destination) return <DescribeIdea locale={locale} destination={destination} />;
-  }
+  if (!forDrawing) return <BriefPage />;
 
   const t = await getTranslations("Projects");
   const isRtl = locale === "ar";

@@ -55,6 +55,14 @@ const config: Config = {
           DEFAULT: "#0e59c5",
           hover: "#0c4eb0",
         },
+        // Redesign (Dec 2026) palette: calm navy + signal blue, flat white cards.
+        navy: "#0E1B33",
+        steel: "#55657D",
+        signal: { DEFAULT: "#2563EB", hover: "#1D4ED8" },
+        tint: "#E8F0FE",
+        line: "#DCE3EC",
+        canvas: "#F5F7FA",
+        well: "#EEF2F7",
         ink: "#1c2434",
         surface: "#eef2f7",
         panel: "#e6ebf2", // recessed surface

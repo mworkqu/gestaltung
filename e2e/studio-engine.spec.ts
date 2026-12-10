@@ -126,7 +126,7 @@ for (const locale of LOCALES) {
   });
 }
 
-test("studio engine: out of credits never loads the engine [en]", async ({ page }) => {
+test("studio engine: the design limit never loads the engine [en]", async ({ page }) => {
   test.setTimeout(120_000);
   const chunks = engineChunks();
   await open(page, "en", "idea=plant_waterer&step=enclosure&unlock=no_credits");
@@ -134,7 +134,9 @@ test("studio engine: out of credits never loads the engine [en]", async ({ page 
   // streamed step outside it (<div hidden>), so a page-wide locator can match two elements.
   await expect(page.getByTestId("studio-shell").getByTestId("studio-product-pictures")).toHaveAttribute("data-phase", "ready", { timeout: 60_000 });
   await page.getByTestId("studio-create-cad").click();
-  await expect(page.getByText(msg("en", "Credits", "blockedNoCad"))).toBeVisible();
+  // The calm limit state: no balance, no price, no buy button; one WhatsApp action.
+  await expect(page.getByTestId("design-limit-note")).toContainText(msg("en", "R.limit", "title"));
+  await expect(page.getByTestId("design-limit-contact")).toHaveAttribute("href", /wa\.me/);
   await page.waitForTimeout(1500);
   expect(await engineRequested(page, chunks)).toEqual([]);
 });

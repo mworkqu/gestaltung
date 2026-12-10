@@ -34,7 +34,7 @@ import { loadExamplePhotos } from "@/lib/prototyping/example-photos";
 import { track } from "@/lib/analytics";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
-import { AccessNote, CostLabel } from "@/components/credits/access-note";
+import { AccessNote } from "@/components/credits/access-note";
 import { creditsChanged, useCanUse } from "@/lib/credits/client/use-credits";
 
 type ErrorCode = "paused" | "invalid" | "no_electronics" | "unavailable" | "rate_limited" | "not_ready" | "failed";
@@ -51,7 +51,7 @@ export function NetlistView({
   /** Shown above the diagrams (our rules' level-shift warnings). */
   extra?: React.ReactNode;
   projectId: string;
-  /** For the "buy credits" WhatsApp message. */
+  /** For the WhatsApp message when the design limit is reached. */
   projectName?: string | null;
   netlist: ProjectNetlist | null;
   bom: ProjectBom | null;
@@ -163,7 +163,6 @@ export function NetlistView({
       actions={
         hasElectronics && (
           <>
-          <CostLabel cost={access?.cost} />
           {netlist ? (
             <SoftButton onClick={generate} disabled={busy}>
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}

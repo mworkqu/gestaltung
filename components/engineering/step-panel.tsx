@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/navigation";
+import { DesignLimitNote } from "@/components/design-limit-note";
 import { ENGINEERING_BUCKET, ENGINEERING_MAX_BYTES, RETURN_EXTENSIONS } from "@/lib/engineering/config";
 import { loadSupabase } from "@/lib/supabase/lazy";
 import { cn } from "@/lib/utils";
@@ -43,7 +43,6 @@ export function StepPanel({
   projectId,
   userId,
   signedIn,
-  tokens,
   etaMin,
   etaMax,
   jobs,
@@ -51,7 +50,6 @@ export function StepPanel({
   projectId: string;
   userId: string;
   signedIn: boolean;
-  tokens: number;
   etaMin: number;
   etaMax: number;
   jobs: JobView[];
@@ -126,7 +124,8 @@ export function StepPanel({
     }
   }
 
-  const errorText = error ? t(`err_${error}`) : null;
+  // The allowance is used up: the calm limit state, not an error (owner, Dec 2026).
+  const errorText = error && error !== "no_tokens" ? t(`err_${error}`) : null;
 
   return (
     <section className="neu space-y-5 p-6" data-testid="engineering-step-panel">
@@ -139,7 +138,6 @@ export function StepPanel({
         <p className="text-sm font-medium text-mutedtext">{t("stepSignIn")}</p>
       ) : (
         <div className="tile space-y-3">
-          <p className="text-sm font-semibold text-heading">{t("stepCost", { n: String(tokens) })}</p>
           <label className="block space-y-1">
             <span className="text-xs font-semibold text-mutedtext">{t("noteLabel")}</span>
             <textarea
@@ -163,14 +161,10 @@ export function StepPanel({
 
       {errorText && (
         <p role="alert" className="text-sm font-semibold text-red-700">
-          {errorText}{" "}
-          {error === "no_tokens" && (
-            <Link href="/tokens" className="text-cobalt underline">
-              {t("getTokens")}
-            </Link>
-          )}
+          {errorText}
         </p>
       )}
+      {error === "no_tokens" && <DesignLimitNote />}
 
       {jobs.length > 0 && (
         <div className="space-y-3">

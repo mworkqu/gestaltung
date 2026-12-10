@@ -2,7 +2,9 @@
 
 Run log, rules for new migrations, and the next free number. Files are in `supabase/migrations/` (92 files in this worktree). Run status is copied from the pre-audit `CLAUDE.md` (`docs/history/CLAUDE-2026-10-full.md`, "Pending migrations" and the stage log) and from the SQL file headers. Most of it has never been checked against the live database; the exceptions are marked with a probe and a date, and 0107-0116 were all probed on 2026-12-02.
 
-**Next free number: 0117.**
+**Next free number: 0118.**
+
+> **PENDING: 0117** (`0117_concepts_and_quotes.sql`, redesign of December 2026): `project_concepts`, `project_quotes`, the per-year quote number counter (`GS360-Q-<year>-<seq>`), guard triggers and the token read functions. Additive only; nothing existing changes. Not run. The code works without it (concept and quote links answer not found, the staff cards on a lead say the update is needed). Rollback note and PGlite test: see the file header and `lib/quote/db/concepts-quotes-migration.test.ts`.
 
 ## Rules for a new migration
 

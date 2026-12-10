@@ -1,64 +1,53 @@
-import { expect, expectLocale, expectNoHorizontalOverflow, LOCALES, msg, test } from "./fixtures";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
-// /pricing order (CLAUDE.md "PHASE 1.4 PRICING"). One markup, two orders: the
-// DOM is the phone order (planOrderMobile: Maker, Builder, Studio,
-// Institutions) and lg:order-N re-sorts to planOrderDesktop (Studio, Builder,
-// Maker, Institutions). Checked by position, not by class names. These are the
-// defaults in lib/pricing/defaults.ts; the order follows store_settings
-// pricing_plans, so an owner edit that changes prices/anchor/target changes it.
-const MOBILE_ORDER = ["maker", "builder", "studio", "institutions"] as const;
-const DESKTOP_ORDER = ["studio", "builder", "maker", "institutions"] as const;
+import { expect, expectLocale, expectNoHorizontalOverflow, LOCALES, test } from "./fixtures";
+
+// /pricing (redesign, Dec 2026): a table of project types with typical ranges
+// (only when SHOW_PRICE_RANGES is on), four rule cards and one "Get my quote"
+// button. Texts come from messages/redesign/<locale>/prices.json; the ranges
+// from lib/redesign/flags.ts, read as text so the spec follows the switch.
+const flags = readFileSync(path.join(process.cwd(), "lib/redesign/flags.ts"), "utf8");
+const SHOW_RANGES = /SHOW_PRICE_RANGES\s*=\s*true/.test(flags);
+
+function prices(locale: string): Record<string, string> {
+  return JSON.parse(readFileSync(path.join(process.cwd(), "messages/redesign", locale, "prices.json"), "utf8"));
+}
+
+const TYPES = ["decorative", "functional", "mechanism", "smart", "exhibition", "software", "large"] as const;
 
 for (const locale of LOCALES) {
-  test(`pricing shows four plans in the right order [${locale}]`, async ({ page }) => {
+  test(`pricing shows the table, four rules and one quote button [${locale}]`, async ({ page }) => {
+    const m = prices(locale);
     await page.goto(`/${locale}/pricing`);
     await expectLocale(page, locale);
 
-    const items = page.locator('section[aria-labelledby="plans-heading"] > ul > li');
-    await expect(items).toHaveCount(4);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(m.title);
+    await expect(page.getByText(m[SHOW_RANGES ? "subRanges" : "subNoRanges"], { exact: true })).toBeVisible();
 
-    // DOM order = phone order.
-    const names = MOBILE_ORDER.map((id) => msg(locale, "Pricing", `plan_${id}`));
-    const domNames = await items.locator("h3").allTextContents();
-    expect(domNames.map((n) => n.trim())).toEqual(names);
+    // Seven project types.
+    for (const id of TYPES) await expect(page.getByText(m[id], { exact: true })).toBeVisible();
 
-    // The cards fade up on entry (a transform): let finite animations end so the
-    // boxes are the final layout.
-    await page.evaluate(() =>
-      Promise.race([
-        Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-        new Promise((r) => setTimeout(r, 3000)),
-      ]),
-    );
+    // Four rules.
+    for (const n of [1, 2, 3, 4]) await expect(page.getByRole("heading", { name: m[`rule${n}Title`] })).toBeVisible();
 
-    const boxes: { x: number; y: number; width: number; height: number }[] = [];
-    for (let i = 0; i < 4; i++) {
-      const box = await items.nth(i).boundingBox();
-      if (!box) throw new Error(`no box for plan ${names[i]}`);
-      boxes.push(box);
-    }
-    const byId = Object.fromEntries(MOBILE_ORDER.map((id, i) => [id, boxes[i]])) as Record<
-      (typeof MOBILE_ORDER)[number],
-      (typeof boxes)[number]
-    >;
-
-    const isDesktop = (page.viewportSize()?.width ?? 0) >= 1024;
-    if (isDesktop) {
-      // One row, four columns, ordered by x (reversed in RTL: the first plan is the right-most).
-      const sign = locale === "ar" ? -1 : 1;
-      const ordered = [...DESKTOP_ORDER].sort((a, b) => sign * (byId[a].x - byId[b].x));
-      expect(ordered).toEqual([...DESKTOP_ORDER]);
-      const ys = boxes.map((b) => b.y);
-      expect(Math.max(...ys) - Math.min(...ys), "all four plans share a row on desktop").toBeLessThanOrEqual(2);
+    // Prices: a QAR range per row when the switch is on, none at all when off.
+    const priced = page.getByText(/\d[\d,]*\s–\s\d[\d,]*/);
+    if (SHOW_RANGES) {
+      await expect(priced).toHaveCount(TYPES.length);
     } else {
-      // One column, ordered by y, no overlap.
-      const ordered = [...MOBILE_ORDER].sort((a, b) => byId[a].y - byId[b].y);
-      expect(ordered).toEqual([...MOBILE_ORDER]);
-      for (let i = 1; i < MOBILE_ORDER.length; i++) {
-        const prev = byId[MOBILE_ORDER[i - 1]];
-        expect(byId[MOBILE_ORDER[i]].y).toBeGreaterThanOrEqual(prev.y + prev.height - 1);
-      }
+      await expect(priced).toHaveCount(0);
+      await expect(page.getByText(m.colPrice, { exact: true })).toHaveCount(0);
     }
+
+    // One primary action, to the project brief.
+    const cta = page.getByRole("link", { name: m.cta });
+    await expect(cta).toHaveCount(1);
+    await expect(cta).toHaveAttribute("href", `/${locale}/projects/new`);
+
+    // No credit or plan wording any more.
+    await expect(page.locator("main").getByText(/credit|token|رصيد|رموز/i)).toHaveCount(0);
+
     await expectNoHorizontalOverflow(page);
   });
 }

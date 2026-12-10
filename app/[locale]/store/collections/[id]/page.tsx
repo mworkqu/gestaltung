@@ -5,7 +5,6 @@ import { ArrowRight, ChevronRight } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
-import { Button } from "@/components/ui/button";
 import { PartCard } from "@/components/parts/part-card";
 import { IsolatedTitle } from "@/components/ltr-isolate";
 import { MessagesScope } from "@/components/i18n/messages-scope";
@@ -115,43 +114,43 @@ export default async function OccasionCollectionPage({
 
   return (
     <MessagesScope scope="store">
-      <div className="container page-stack">
-        <nav aria-label={t("breadcrumb")} className="flex items-center gap-1 text-sm text-mutedtext">
-          <Link href="/store" className="inline-flex min-h-11 items-center hover:text-cobalt">
+      <div className="g-container flex flex-col gap-6 pb-16 pt-10">
+        <nav aria-label={t("breadcrumb")} className="flex items-center gap-1 text-sm text-steel">
+          <Link href="/store" className="inline-flex min-h-11 items-center hover:text-signal">
             {tn("shopParts")}
           </Link>
           <ChevronRight className={cn("h-4 w-4", locale === "ar" && "-scale-x-100")} aria-hidden />
-          <span className="text-heading">
+          <span className="text-navy">
             <IsolatedTitle text={title} locale={locale} />
           </span>
         </nav>
 
-        <header className="neu animate-fade-up space-y-3 hero-pad">
-          <p className="kicker text-azure">
+        <header className="space-y-2">
+          <p className="text-sm font-semibold text-signal">
             {t("kicker")}
-            <span className="text-mutedtext"> · {statusText}</span>
+            <span className="font-normal text-steel"> · {statusText}</span>
           </p>
-          <h1 className="title-page">
+          <h1 className="text-[2rem] font-bold leading-tight tracking-[-0.02em] text-navy sm:text-4xl">
             <IsolatedTitle text={title} locale={locale} />
           </h1>
           {line && (
-            <p className="max-w-2xl text-base leading-relaxed text-body">
+            <p className="max-w-2xl text-base leading-relaxed text-steel">
               <IsolatedTitle text={line} locale={locale} />
             </p>
           )}
-          <p className="text-sm text-mutedtext">{range}</p>
+          <p className="text-sm text-steel">{range}</p>
         </header>
 
         {parts.length === 0 ? (
-          <div className="neu flex flex-col items-center gap-4 p-6 text-center sm:p-12">
-            <p className="text-base font-semibold text-heading">{t("empty")}</p>
-            <Button asChild variant="outline" className="rounded-full">
-              <Link href="/store">{t("browseStore")}</Link>
-            </Button>
+          <div className="g-card flex flex-col items-center gap-4 p-6 text-center sm:p-12">
+            <p className="text-lg font-semibold text-navy">{t("empty")}</p>
+            <Link href="/store" className="g-btn-secondary">
+              {t("browseStore")}
+            </Link>
           </div>
         ) : (
           <>
-            <p className="text-sm text-mutedtext">{tp("resultCount", { count: total, form: arabicCountForm(total) })}</p>
+            <p className="text-sm text-steel">{tp("resultCount", { count: total, form: arabicCountForm(total) })}</p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               {parts.map((part, i) => (
                 <PartCard key={part.id} part={part} locale={locale} shipping={shipping} priority={i < 4} />
@@ -160,7 +159,7 @@ export default async function OccasionCollectionPage({
             {allResults && (
               <Link
                 href={allResults}
-                className="inline-flex min-h-11 items-center gap-1 self-start text-sm font-semibold text-cobalt hover:text-cobalt-hover"
+                className="g-link inline-flex min-h-11 items-center gap-1 self-start"
               >
                 {t("seeAll")}
                 <ArrowRight className={arrow} aria-hidden />

@@ -18,6 +18,23 @@ async function loadCcMessages(locale: Locale) {
   return Object.fromEntries(entries);
 }
 
+// Redesign (Dec 2026) strings: one file per page under messages/redesign/{locale}/,
+// merged under the "R" namespace (R.home, R.brief, ...). Client components get
+// them through a scope entry such as "R.brief" (lib/i18n/scopes.ts).
+const R_MESSAGE_FILES = [
+  "chrome", "home", "brief", "concept", "quote", "part", "shop", "prices", "education", "limit",
+] as const;
+
+async function loadRedesignMessages(locale: Locale) {
+  const entries = await Promise.all(
+    R_MESSAGE_FILES.map(async (file) => [
+      file,
+      (await import(`../messages/redesign/${locale}/${file}.json`)).default,
+    ]),
+  );
+  return Object.fromEntries(entries);
+}
+
 export default getRequestConfig(async ({ requestLocale }) => {
   const requested = await requestLocale;
   const locale: Locale =
@@ -25,10 +42,11 @@ export default getRequestConfig(async ({ requestLocale }) => {
       ? (requested as Locale)
       : routing.defaultLocale;
 
-  const [site, cc] = await Promise.all([
+  const [site, cc, r] = await Promise.all([
     import(`../messages/${locale}.json`).then((m) => m.default),
     loadCcMessages(locale),
+    loadRedesignMessages(locale),
   ]);
 
-  return { locale, messages: { ...site, CC: cc } };
+  return { locale, messages: { ...site, CC: cc, R: r } };
 });

@@ -61,7 +61,7 @@ for (const locale of LOCALES) {
     await expect(page.getByTestId("studio-shell")).toHaveAttribute("data-step", "parts");
     await page.getByRole("button", { name: msg(locale, "Studio", "next"), exact: true }).click();
     await expect(page.getByTestId("studio-shell")).toHaveAttribute("data-step", "wiring");
-    await page.getByRole("button", { name: msg(locale, "Studio", "wiringDrawCredit") }).click();
+    await page.getByRole("button", { name: msg(locale, "R.limit", "drawWiring") }).click();
 
     const frame = page.getByTestId("studio-schematic");
     const content = page.getByTestId("studio-schematic-content");

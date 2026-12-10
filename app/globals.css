@@ -177,6 +177,78 @@
   }
 }
 
+/* Redesign (Dec 2026): flat, calm public pages. One dark primary button per
+   screen (.g-btn-primary); everything else is .g-btn-secondary or a link.
+   Colours: navy / steel / signal / tint / line / canvas (tailwind.config.ts). */
+@layer components {
+  .g-container {
+    @apply mx-auto w-full max-w-[1200px] px-4 sm:px-6;
+  }
+  .g-section {
+    @apply mx-auto w-full max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10;
+  }
+  .g-card {
+    @apply rounded-[14px] border border-line bg-white;
+  }
+  .g-h1 {
+    @apply text-[2.1rem] font-bold leading-[1.1] tracking-[-0.02em] text-navy sm:text-[2.75rem];
+  }
+  .g-h2 {
+    @apply text-2xl font-bold tracking-[-0.01em] text-navy sm:text-[1.875rem];
+  }
+  .g-h3 {
+    @apply text-lg font-semibold text-navy;
+  }
+  .g-lead {
+    @apply text-[1.0625rem] leading-relaxed text-steel sm:text-[1.1875rem];
+  }
+  .g-muted {
+    @apply text-[0.9375rem] text-steel;
+  }
+  .g-btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] px-5 py-3 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50;
+  }
+  .g-btn-primary {
+    @apply g-btn bg-navy text-white hover:bg-[#1a2b4d];
+  }
+  .g-btn-secondary {
+    @apply g-btn border border-line bg-white text-navy hover:bg-canvas;
+  }
+  .g-btn-light {
+    @apply g-btn bg-white text-navy hover:bg-tint;
+  }
+  .g-link {
+    @apply font-semibold text-signal underline-offset-4 hover:text-signal-hover hover:underline;
+  }
+  .g-num {
+    @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tint text-[0.9375rem] font-bold text-signal;
+  }
+  .g-pill {
+    @apply inline-flex items-center rounded-full bg-tint px-2.5 py-1.5 text-[0.8125rem] font-semibold text-signal;
+  }
+  .g-chip {
+    @apply inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] border border-line bg-white px-4 py-2 text-[0.9375rem] font-medium text-navy transition-colors hover:border-signal;
+  }
+  .g-chip[aria-pressed="true"],
+  .g-chip[aria-checked="true"],
+  .g-chip[aria-current="true"],
+  .g-chip-on {
+    @apply border-signal bg-tint text-signal;
+  }
+  .g-label {
+    @apply mb-1.5 block text-[0.9375rem] font-semibold text-navy;
+  }
+  .g-input {
+    @apply block w-full rounded-[10px] border border-line bg-white px-3.5 py-3 text-base text-navy placeholder:text-steel/70 focus:border-signal focus:outline-none focus:ring-2 focus:ring-signal/25;
+  }
+  .g-progress {
+    @apply h-1.5 w-full overflow-hidden rounded-full bg-line;
+  }
+  .g-progress > span {
+    @apply block h-full rounded-full bg-signal transition-[width] duration-300;
+  }
+}
+
 @layer utilities {
   /* Faint blueprint grid used behind the hero panel — drawn in ink, not accent. */
   .bg-blueprint-grid {

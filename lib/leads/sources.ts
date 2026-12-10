@@ -52,6 +52,15 @@ export const SOURCES: Record<string, LeadSourceDef> = {
     subject: (n, { count }) => `New project request — ${n}${count ? ` · ${count} file${count === 1 ? "" : "s"}` : ""}`,
     fallbackMessage: "Project request.",
   },
+  // "Start a project" (/projects/new, redesign Dec 2026): the seven-step brief
+  // about the problem, rendered as plain text with English labels plus the
+  // "What we understood" lines (lib/brief/brief.ts), and up to five files of
+  // 20 MB in the private quote-uploads bucket.
+  project_brief: {
+    label: "Project brief",
+    subject: (n, { count }) => `New project brief — ${n}${count ? ` · ${count} file${count === 1 ? "" : "s"}` : ""}`,
+    fallbackMessage: "Project brief.",
+  },
   // A project sent from the client's own AI chat through the MCP server
   // (lib/plugin/server). The server writes this lead itself; the subject names
   // the chat app, see pluginProjectSubject.

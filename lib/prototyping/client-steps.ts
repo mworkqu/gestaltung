@@ -53,15 +53,6 @@ export function needsWiring({ electronicsActive, hasElectronicsLines, hasNetlist
   return electronicsActive || hasElectronicsLines || hasNetlist;
 }
 
-/**
- * The wiring button's cost word, exactly per the credit rules (lib/credits):
- * every circuit costs one credit and only an admin is free. Anything unknown
- * (not signed in, still loading, old database) reads as a credit, never as free.
- */
-export function wiringCostKind(access: { cost?: string | null } | null | undefined): "credit" | "free" {
-  return access?.cost === "none" ? "free" : "credit";
-}
-
 /** Whether a client can see the part-choice link: only strong, non-doubtful alternatives. */
 export function clientAlternatives<T extends { id: string; strength: string; doubt?: boolean }>(
   candidates: readonly T[],

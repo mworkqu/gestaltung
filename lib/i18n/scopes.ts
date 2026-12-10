@@ -7,7 +7,7 @@
 // 160–270 KB of inline script per page). Now:
 //
 //   - app/[locale]/layout.tsx passes BASE: what the site chrome's client
-//     components use (header nav, cart badge, credit badge, language switcher,
+//     components use (header nav, cart badge, language switcher,
 //     cookie notice). Entries may be single keys ("Parts.cartAria").
 //   - A page or route layout whose client components need more wraps its
 //     output in <MessagesScope scope="..."> (components/i18n/messages-scope.tsx)
@@ -27,9 +27,6 @@ export const BASE_MESSAGES = [
   "CookieNotice",
   "LanguageSwitcher",
   "Parts.cartAria",
-  "Credits.badge",
-  "Credits.badgeAdmin",
-  "Credits.badgeTitle",
   "GuestClaim",
   // Route error screens (error.tsx is a client component rendered outside any page scope).
   "RouteState",
@@ -103,10 +100,10 @@ export const MESSAGE_SCOPES = {
     "StoreSearch",
     "YourWork",
   ],
-  store: ["Delivery", "Parts", "StoreSearch", "Turnstile"],
+  store: ["Delivery", "Parts", "R.shop", "StoreSearch", "Turnstile"],
   product: ["Delivery", "Parts", "Turnstile"],
   cart: ["Cart", "Delivery", "Parts"],
-  checkout: ["Checkout", "Credits", "Delivery", "Parts", "PayMethods", "Phone"],
+  checkout: ["Checkout", "Delivery", "Parts", "PayMethods", "Phone", "R.limit"],
   checkoutSuccess: ["Checkout", "Delivery", "PayMethods"],
   // Contact also carries the "Book a meeting with our engineer" booking card.
   // /connect: the assistant picker is client-side so the page stays static.
@@ -115,20 +112,9 @@ export const MESSAGE_SCOPES = {
   // /feedback: the customer survey (components/feedback-form.tsx). Its own
   // texts arrive as a prop in both languages, so only Turnstile is needed here.
   feedback: ["Turnstile"],
-  designQuote: ["DesignQuote", "Phone", "Turnstile"],
-  // /order: the "Order a project" form (components/project-request-form.tsx).
-  projectRequest: ["ProjectRequest", "Phone", "Turnstile"],
-  // /pricing#credits: only the signed-in balance (CreditsOverview) is a client component.
-  pricing: [
-    "Credits.overviewSignIn",
-    "Credits.signInCta",
-    "Credits.overviewAdmin",
-    "Credits.kind_wiring",
-    "Credits.kind_cad",
-    "Credits.overviewRedeemable",
-    "Credits.overviewExpiry",
-    "PriceInvite",
-  ],
+  // /design: the upload box (components/design/design-dropzone.tsx).
+  design: ["R.part"],
+  designQuote: ["R.part", "Phone", "Turnstile"],
   auth: ["Auth", "GuestClaim", "Phone.invalid", "Turnstile"],
   // /join: the student form. No personal data is ever asked for, so the
   // only extras are the safety banner and the guest-session bot check.
@@ -136,17 +122,21 @@ export const MESSAGE_SCOPES = {
   // /schools/classes and a class page: the teacher's own forms and buttons.
   schools: ["SchoolClasses", "SchoolSafety", "Parts", "Delivery", "Turnstile"],
   projects: ["Projects", "Turnstile"],
+  // /projects/new: the project brief wizard (components/brief/*).
+  brief: ["R.brief", "Turnstile"],
+  // /concept/<token>: the answers form (components/concept/concept-answers.tsx).
+  concept: ["R.concept"],
+  // /quote/<token> and /quote/example: Accept quote (components/quote/accept-quote.tsx).
+  quote: ["R.quote"],
   // /handoff/<token> (chat plugin): the claim flow, its phone card and the guest bot check.
   handoff: ["Handoff", "Phone.invalid", "Turnstile"],
   // /meetings/<token>: the client's own page for one paid engineer meeting.
   meetings: ["Meetings", "Turnstile"],
-  // /tokens: the pack / Maker Pass checkout with the Fawran proof upload (TokenShop).
-  tokens: ["Tokens"],
   // /orders/[id]: only PaymentInstructions is a client component; the rest of
   // the Orders namespace is read on the server.
   orders: ["PayMethods"],
   // /projects/[id]/engineering: StepPanel + CopyCode + DownloadJson.
-  engineering: ["Engineering", "Services", "Tokens"],
+  engineering: ["Engineering", "Services", "Tokens", "R.limit"],
   project: ["PartsDashboard", "ProjectCad", "Projects", "Prototyping", "Search", "Turnstile"],
   // Design Studio (P5-13): the flow + what its reused client pieces read
   // (AccessNote, the consent line, PhonePrompt, the guest check dialog).
@@ -156,7 +146,9 @@ export const MESSAGE_SCOPES = {
     "SchoolSafety",
     // W2: the "Get it made" bar + pop-up (components/studio/GetItMade.tsx).
     "StudioRequest",
+    // AccessNote + the calm design-limit state (components/design-limit-note.tsx).
     "Credits",
+    "R.limit",
     "Prototyping.aiConsentLabel",
     "Prototyping.aiConsentHint",
     "Prototyping.chatThinking",

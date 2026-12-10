@@ -466,7 +466,6 @@ export default async function EngineeringPage({ params }: { params: Promise<{ lo
           projectId={id}
           userId={user.id}
           signedIn={signedIn}
-          tokens={STEP_JOB.tokens}
           etaMin={STEP_JOB.etaHours.min}
           etaMax={STEP_JOB.etaHours.max}
           jobs={jobs}

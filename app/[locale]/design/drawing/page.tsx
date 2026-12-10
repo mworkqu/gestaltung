@@ -1,174 +1,83 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { MessageCircle, PencilRuler, FileCheck2, Send } from "lucide-react";
+import { ArrowRight, MessageCircle } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
-import { Button } from "@/components/ui/button";
-import { FeatureVideoSection } from "@/components/feature-video-section";
-import { cn } from "@/lib/utils";
-import { metaFor } from "@/lib/meta";
+import { NextSteps } from "@/components/design/next-steps";
 import { getContactPhone } from "@/lib/contact-phone-server";
-import { getServicePrices } from "@/lib/store/public-catalog";
 import { formatQar } from "@/lib/pricing/plans";
+import { pageMetadata } from "@/lib/seo";
+import { getServicePrices } from "@/lib/store/public-catalog";
+import { cn } from "@/lib/utils";
 
-export const generateMetadata = metaFor("drawing");
+// Drawing help: no design file, send a sketch or a photo. Prices come from
+// store_settings.service_prices (plain QAR). Static, no client components.
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "R.part" });
+  return pageMetadata({ locale, path: "/design/drawing", title: t("dMetaTitle"), description: t("dMetaDescription") });
+}
 
-export default async function CadAssistancePage({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}) {
+export default async function DrawingPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
-
-  const t = await getTranslations("CadAssistance");
-  const tPricing = await getTranslations("Pricing");
-  const phone = await getContactPhone();
-  // Tier prices are data (store_settings.service_prices, 0051), shared with /pricing.
-  const prices = await getServicePrices();
-  const isRtl = locale === "ar";
-
-  // English gets the monospace / uppercase Swiss treatment; Arabic stays clean.
-  const mono = (extra = "") =>
-    cn(isRtl ? "font-sans" : "font-mono uppercase tracking-[0.18em]", extra);
-
-  const specs = [
-    { label: t("specTurnaroundLabel"), value: t("specTurnaroundValue") },
-    { label: t("specOutputLabel"), value: t("specOutputValue") },
-    { label: t("specPriceLabel"), value: t("specPriceValue", { n: formatQar(prices.drawing_simple) }) },
-  ];
-
-  const steps = [
-    { icon: Send, title: t("step1Title"), copy: t("step1Copy") },
-    { icon: PencilRuler, title: t("step2Title"), copy: t("step2Copy") },
-    { icon: FileCheck2, title: t("step3Title"), copy: t("step3Copy") },
-  ];
+  const t = await getTranslations("R.part");
+  const [phone, prices] = await Promise.all([getContactPhone(), getServicePrices()]);
+  const arrow = cn("h-4 w-4", locale === "ar" && "-scale-x-100");
 
   const tiers = [
-    { name: t("tier1Name"), desc: t("tier1Desc"), price: t("tier1Price", { n: formatQar(prices.drawing_simple) }) },
-    { name: t("tier2Name"), desc: t("tier2Desc"), price: t("tier2Price", { n: formatQar(prices.drawing_assembly) }) },
-    { name: t("tier3Name"), desc: t("tier3Desc"), price: t("tier3Price", { n: formatQar(prices.drawing_complex_from) }) },
+    { name: t("dTier1"), text: t("dTier1Text"), price: t("dPrice", { n: formatQar(prices.drawing_simple) }) },
+    { name: t("dTier2"), text: t("dTier2Text"), price: t("dPrice", { n: formatQar(prices.drawing_assembly) }) },
+    { name: t("dTier3"), text: t("dTier3Text"), price: t("dPriceFrom", { n: formatQar(prices.drawing_complex_from) }) },
   ];
 
-  // The only CTAs on the page: "Start a drawing request" is primary (the
-  // request, the brief and any files live on one project), "Chat on WhatsApp"
-  // the secondary. One of each; the page has no second copy lower down.
-  const cta = (
-    <div className="flex flex-wrap items-center gap-3">
-      <Button asChild size="lg" className="rounded-full px-7">
-        <Link href={{ pathname: "/projects/new", query: { for: "drawing" } }}>{t("ctaProject")}</Link>
-      </Button>
-      <Button asChild size="lg" variant="outline" className="rounded-full px-6">
-        <a href={phone.whatsappUrl} target="_blank" rel="noopener noreferrer">
-          <MessageCircle className="h-4 w-4" />
-          {t("ctaWhatsApp")}
-        </a>
-      </Button>
-    </div>
-  );
-
   return (
-    <div className="container space-y-6 py-6">
-      {/* Hero */}
-      <section className="neu animate-fade-up flex flex-col justify-between gap-10 p-8 sm:p-10 lg:p-12">
-        <div className="space-y-6">
-          <span className="inline-flex w-fit items-center gap-2 rounded-full bg-panel px-3 py-1.5 shadow-neu-sm">
-            <span className="h-2 w-2 rounded-full bg-cobalt" />
-            <span className={mono("text-[10px] text-mutedtext")}>{t("kicker")}</span>
-          </span>
+    <main className="g-container flex flex-wrap items-start gap-8 py-10 sm:py-14">
+      <div className="flex min-w-0 flex-[2_1_420px] flex-col gap-6">
+        <h1 className="g-h1">{t("dTitle")}</h1>
+        <p className="g-lead">{t("dSub")}</p>
 
-          <h1 className="max-w-3xl text-[2.25rem] font-extrabold leading-[1.05] tracking-tight text-heading sm:text-5xl">
-            {t("heading")}
-          </h1>
-
-          <p className="max-w-2xl text-base leading-relaxed text-body sm:text-lg">
-            {t("subheading")}
-          </p>
+        <div className="flex flex-wrap gap-3">
+          <Link href={{ pathname: "/projects/new", query: { for: "drawing" } }} className="g-btn-primary">
+            {t("dCta")}
+            <ArrowRight className={arrow} aria-hidden />
+          </Link>
+          <a href={phone.whatsappUrl} target="_blank" rel="noopener noreferrer" className="g-btn-secondary">
+            <MessageCircle className="h-4 w-4" aria-hidden />
+            {t("dWhatsApp")}
+          </a>
         </div>
 
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          {cta}
-          <div className="grid w-full grid-cols-3 gap-2 sm:max-w-md">
-            {specs.map((s) => (
-              <div key={s.label} className="rounded-xl bg-panel px-3 py-2.5 shadow-neu-sm">
-                <span className={mono("block text-[8.5px] text-faint")}>{s.label}</span>
-                <span className="mt-1 block text-xs font-bold text-heading">
-                  {s.value}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* How the service works */}
-      <section className="neu animate-fade-up delay-1 p-8 sm:p-10">
-        <span className={mono("text-[10px] text-cobalt")}>{t("stepsTag")}</span>
-        <div className="mt-6 grid gap-5 md:grid-cols-3">
-          {steps.map(({ icon: Icon, title, copy }, i) => (
-            <div key={title} className="neu-hover rounded-2xl bg-panel p-5 shadow-neu-sm">
-              <div className="flex items-center justify-between">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface shadow-neu-sm">
-                  <Icon className="h-5 w-5 text-cobalt" strokeWidth={1.5} />
-                </span>
-                <span className="font-mono text-xs font-medium text-faint">
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-              </div>
-              <h3 className="mt-4 text-base font-bold text-heading">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-mutedtext">{copy}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Short clip: photo + three dimensions to a drawing */}
-      <section className="neu animate-fade-up delay-1 p-6 sm:p-8">
-        <div className="max-w-2xl">
-          <FeatureVideoSection slug="sketch-to-drawing" locale={locale} size="large" />
-        </div>
-      </section>
-
-      {/* Pricing */}
-      <section className="neu animate-fade-up delay-2 p-8 sm:p-10">
-        <div className="mb-6 flex flex-col gap-2">
-          <span className={mono("text-[10px] text-cobalt")}>{t("pricingTag")}</span>
-          <h2 className="text-2xl font-extrabold tracking-tight text-heading sm:text-3xl">
-            {t("pricingHeading")}
+        <section aria-labelledby="draw-prices" className="flex flex-col gap-3 pt-2">
+          <h2 id="draw-prices" className="g-h3">
+            {t("dPricesTitle")}
           </h2>
-        </div>
+          <ul className="flex flex-col gap-3">
+            {tiers.map((tier) => (
+              <li key={tier.name} className="g-card flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-5 py-4">
+                <div className="min-w-0">
+                  <p className="font-semibold text-navy">{tier.name}</p>
+                  <p className="g-muted">{tier.text}</p>
+                </div>
+                <p className="font-semibold tabular-nums text-navy" dir="ltr">
+                  {tier.price}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-        {/* Header row (hidden on mobile, where each tier stacks) */}
-        <div className="hidden grid-cols-[1.2fr_2fr_0.8fr] gap-4 px-4 pb-2 sm:grid">
-          <span className={mono("text-[10px] text-faint")}>{t("colTier")}</span>
-          <span className={mono("text-[10px] text-faint")}>{t("colDescription")}</span>
-          <span className={mono("text-[10px] text-faint text-end")}>{t("colPrice")}</span>
-        </div>
-        <div className="space-y-3">
-          {tiers.map((tier) => (
-            <div
-              key={tier.name}
-              className="neu-inset flex flex-col gap-1.5 px-4 py-4 sm:grid sm:grid-cols-[1.2fr_2fr_0.8fr] sm:items-center sm:gap-4"
-            >
-              <span className="text-sm font-bold text-heading">{tier.name}</span>
-              <span className="text-sm leading-relaxed text-mutedtext">{tier.desc}</span>
-              <span className="text-sm font-extrabold tabular-nums text-cobalt sm:text-end">
-                {tier.price}
-              </span>
-            </div>
-          ))}
-        </div>
-
-        {/* One line to the terms: what the price covers (owner: no extra claims here),
-            and one to the plans and the other service prices. */}
-        <p className="mt-5 flex flex-wrap gap-x-6 text-sm">
-          <Link href="/warranty" className="inline-flex min-h-11 items-center font-semibold text-cobalt hover:underline">
-            {t("priceIncludes")}
-          </Link>
-          <Link href="/pricing" className="inline-flex min-h-11 items-center font-semibold text-cobalt hover:underline">
-            {tPricing("seeAll")}
-          </Link>
-        </p>
-      </section>
-    </div>
+        <Link href="/design" className="g-link inline-flex min-h-11 items-center gap-1.5 self-start">
+          {t("dHaveFile")}
+          <ArrowRight className={arrow} aria-hidden />
+        </Link>
+      </div>
+      <div className="min-w-0 flex-[1_1_300px]">
+        <NextSteps
+          title={t("dStepsTitle")}
+          steps={[1, 2, 3].map((n) => ({ title: t(`dStep${n}Title`), text: t(`dStep${n}Text`) }))}
+          note={t("privacy")}
+        />
+      </div>
+    </main>
   );
 }

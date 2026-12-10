@@ -26,9 +26,8 @@ export function ArrivalBadge({
   return (
     <span
       className={cn(
-        // emerald-800, not -700: measured 4.47:1 on the tinted background, just under
-        // the 4.5:1 AA needs at this size (axe, product page, 2026-10-25).
-        "inline-flex items-center whitespace-nowrap rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-800",
+        // green-700 on white: 5:1, AA at this size.
+        "inline-flex items-center text-[13px] font-medium leading-snug text-green-700",
         className
       )}
     >

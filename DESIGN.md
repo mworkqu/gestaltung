@@ -1,5 +1,17 @@
 # DESIGN.md — Gestaltung
 
+> **Redesign, December 2026 (owner approved 9 Dec 2026).** Public pages no longer use the
+> neomorphic system described below. They use the flat "calm and professional" kit:
+> navy `#0E1B33` (text, the one primary button), steel `#55657D`, signal blue `#2563EB`,
+> tint `#E8F0FE`, line `#DCE3EC`, canvas `#F5F7FA`, white cards with a 1px line border and
+> 14px radius, buttons 10px radius, Inter (Latin) + IBM Plex Sans Arabic. The tokens are in
+> `tailwind.config.ts` and the `g-*` classes in `app/globals.css`; Home (`app/[locale]/page.tsx`)
+> is the reference. Rules: one clear question or action per screen, exactly one dark button per
+> screen, a numbered "what happens next" wherever the client waits, pictures first, no gradients,
+> emoji or decorative clutter. Client copy never names a process, machine, board, material,
+> supplier or part number, and never mentions credits or tokens. The text below still describes
+> the dashboard, Studio and CAD Champions, which keep the older look.
+
 The single source of truth for how Gestaltung should look and feel. Distilled from the
 owner's reference build in `Design that I like/gestaltung`. Read this before generating any UI.
 Pairs with the installed `impeccable` and `taste-skill` skills in `.claude/skills/`.
