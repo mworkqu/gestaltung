@@ -65,14 +65,67 @@ added by that session and were left alone deliberately:
   recorded below than the one written at the time. Removing the agent would drop
   Voltaat to one pass a day, which is a behaviour change, so it needs a decision
   rather than a quiet deletion.
-- **`com.gestaltung.cron.supplier`** — origin unknown; it is not `supplier-refresh`
-  and nothing in this repository creates it. Worth identifying before it is
-  trusted or removed.
+- **`com.gestaltung.cron.supplier`** — **identified 2026-12-10.** It is not a
+  mystery and not foreign: it runs `live-scripts/cron-supplier-refresh.sh` daily
+  at 05:17, which calls `/api/cron/supplier-refresh` on the loopback port, and
+  its header says it was written to match `cron-voltaat.sh` line for line. It
+  existed **only in the deployed folder**, never in git, which is the whole
+  reason nothing in this repository appeared to create it; it is now committed
+  as `ops/mac/cron-supplier-refresh.sh`. It duplicates the worker's
+  `supplier-refresh` at 05:00, 17 minutes earlier, but the route's 20 h guard
+  holds: every firing in `logs/cron-supplier-refresh.log` answers
+  `{"mouser":"nothing_stale","digikey":"nothing_stale"}`, so no supplier quota
+  is being double-spent.
 
-Note also that the deployed worker is an **older build**: it schedules
-`voltaat-sync` daily at 06:00, while `lib/cron/jobs.ts` on the branch now says
-hourly at :23. Whatever the worker is running was built on or before
-2026-11-29. Rebuild it before relying on any recent change to a job.
+## The worker was down for 8 days (2026-12-02 → 2026-12-10)
+
+Found 2026-12-10. The container's log ends with `shutting down SIGTERM` at
+**2026-12-02 23:15 UTC** and does not resume until **2026-12-10 10:27 UTC**,
+when Docker Desktop was started again. The daemon itself was not running: the
+socket at `~/.docker/run/docker.sock` was absent, so `docker ps` could not
+connect. Nothing restarts Docker at login, so a reboot or a quit stops every
+job silently — `launchctl` shows nothing wrong, because the worker is not a
+launchd agent.
+
+What that cost: for those eight days the only scheduled work on this Mac was
+the two launchd agents above, i.e. `voltaat-sync` (hourly) and
+`supplier-refresh` (daily). The other six jobs — `delivery-promises`,
+`notifications`, `anonymous-cleanup`, `youtube-retire`, `cc-payments-expire`,
+`cc-weekly-progress` — **did not run at all**. So the two "duplicates" were the
+only reason anything ran, which is the opposite of the risk this section was
+written to describe. Check that before retiring them.
+
+## The worker cannot be rebuilt: `services/.env` is missing
+
+Also found 2026-12-10, while trying to rebuild it. The running container is
+still the image built **2026-11-18** (`version: 272c0b6`), and it still
+schedules `voltaat-sync` daily at 06:00 rather than the hourly schedule
+`lib/cron/jobs.ts` now defines. `docker compose up -d --build worker` in
+`gestaltung-live/services` refuses immediately:
+
+    env file /Users/mohmmad/Projects/gestaltung-company-webpage/gestaltung-live/services/.env not found
+
+Only `.env.example` is left in that folder. The variables the worker needs are
+therefore nowhere on disk — they survive **only inside the running container**,
+where they were set when it was created on 18 November.
+
+Two consequences, both important:
+
+1. **Do not recreate, `down`, or prune that container.** It would come back
+   without its secrets, and there is no file to read them from. A plain
+   restart is safe; `up --force-recreate`, `down` and `docker system prune`
+   are not.
+2. The owner has to put `services/.env` back before the worker can be rebuilt,
+   and therefore before the duplicate agents above can be retired — under the
+   old image, removing the hourly Voltaat agent really would drop Voltaat to
+   one pass a day. The names it needs are in
+   `gestaltung-live/services/.env.example`. Claude does not write env files in
+   the shared checkout.
+
+Order of operations, once the file is back: rebuild the worker → confirm its
+startup log lists `voltaat-sync` hourly → then boot out
+`com.gestaltung.cron.voltaat` and `com.gestaltung.cron.supplier` and move their
+plists to `logs/removed-*.plist.bak`, as the five earlier ones were.
 
 Schedules below are as written in vercel.json (UTC). Qatar is UTC+3, so a launchd
 `StartCalendarInterval` hour = UTC hour + 3.
