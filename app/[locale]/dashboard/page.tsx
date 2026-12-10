@@ -1,4 +1,5 @@
 import { formatPhoneDisplay } from "@/lib/phone";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
@@ -7,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionContextCached } from "@/lib/auth/guards";
 import { AdminHome } from "@/components/dashboard/admin-home";
 import { cn } from "@/lib/utils";
+import { originOfSite, siteOfHost } from "@/lib/hosts/site";
 
 // Auth state is per-request (read from cookies); never statically cache it.
 export const dynamic = "force-dynamic";
@@ -28,6 +30,12 @@ export default async function DashboardPage({
 
   // super_admin gets four tiles (Reply / Confirm / Buy / Fix) and a More menu; everyone else the account view.
   if (session.profile.role === "super_admin") {
+    // The public site has no staff pages (lib/hosts/site.ts): a staff member who
+    // opens the account page there goes to the staff dashboard's own address.
+    const host = (await headers()).get("host");
+    if (siteOfHost(host) === "main" && process.env.STAFF_SITES === "on") {
+      redirect(`${originOfSite("dashboard", host)}/${locale}/dashboard`);
+    }
     return <AdminHome locale={locale} />;
   }
 

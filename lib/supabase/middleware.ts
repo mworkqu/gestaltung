@@ -2,7 +2,8 @@ import { type NextRequest, type NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 import { hasSupabaseAuthCookie, supabaseAuthCookieNames } from "./auth-cookie";
-import { supabaseCookieOptions } from "./cookie-options";
+import { supabaseCookieOptionsForHost } from "./cookie-options";
+import { siteOfHost } from "../hosts/site";
 import { supabaseEnv } from "./env";
 
 // Refreshes the Supabase auth session and writes any rotated auth cookies onto
@@ -25,10 +26,13 @@ export async function updateSession(
   if (!env) return response;
   const { url, anonKey } = env;
 
-  if (!hasSupabaseAuthCookie(request.cookies.getAll().map((c) => c.name))) return response;
+  // Each site refreshes only its own session cookie (lib/hosts/site.ts).
+  const host = request.headers.get("host");
+  const site = siteOfHost(host);
+  if (!hasSupabaseAuthCookie(request.cookies.getAll().map((c) => c.name), site)) return response;
 
   const supabase = createServerClient(url, anonKey, {
-    cookieOptions: supabaseCookieOptions(),
+    cookieOptions: supabaseCookieOptionsForHost(host),
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -59,9 +63,11 @@ export async function updateSession(
     const status = isObj(e) && typeof e.status === "number" ? e.status : 0;
     const dead = code === "refresh_token_not_found" || code === "refresh_token_already_used" || status === 400;
     if (!dead) throw e;
-    for (const name of supabaseAuthCookieNames(request.cookies.getAll().map((c) => c.name))) {
+    for (const name of supabaseAuthCookieNames(request.cookies.getAll().map((c) => c.name), site)) {
       request.cookies.delete(name);
-      response.cookies.set(name, "", { path: "/", maxAge: 0 });
+      // Same Domain as the cookie was set with, or the browser keeps it.
+      const { domain } = supabaseCookieOptionsForHost(host);
+      response.cookies.set(name, "", { path: "/", maxAge: 0, ...(domain ? { domain } : {}) });
     }
   }
 

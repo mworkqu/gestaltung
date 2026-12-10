@@ -1,8 +1,8 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 
 import type { Database } from "./database.types";
-import { supabaseCookieOptions } from "./cookie-options";
+import { supabaseCookieOptionsForHost } from "./cookie-options";
 import { requireSupabaseEnv } from "./env";
 
 // Server-side Supabase client, bound to the request's cookie jar. Use this in
@@ -10,10 +10,12 @@ import { requireSupabaseEnv } from "./env";
 // here too — Row Level Security (not the key) is what isolates tenants.
 export async function createClient() {
   const cookieStore = await cookies();
+  // The address picks the session cookie: staff addresses share their own (lib/hosts/site.ts).
+  const host = (await headers()).get("host");
   const { url, anonKey } = requireSupabaseEnv();
 
   return createServerClient<Database>(url, anonKey, {
-    cookieOptions: supabaseCookieOptions(),
+    cookieOptions: supabaseCookieOptionsForHost(host),
     cookies: {
       getAll() {
         return cookieStore.getAll();
