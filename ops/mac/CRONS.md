@@ -87,6 +87,15 @@ connect. Nothing restarts Docker at login, so a reboot or a quit stops every
 job silently — `launchctl` shows nothing wrong, because the worker is not a
 launchd agent.
 
+**Fixed 2026-12-10 (owner's yes):** Docker Desktop now starts at login.
+`AutoStart` in `~/Library/Group Containers/group.com.docker/settings-store.json`
+was `false`; it is `true` now, set with Docker quit so the app could not write
+the old value back on exit, and it survived the next launch. The three
+containers came back on their own (`restart: unless-stopped`) and
+`gestaltung-worker-1` is the same container as before — created 18 November,
+restart count 0 — so its secrets are intact. A login or reboot is the only
+real proof, so check `docker ps` after the next restart of the Mac.
+
 What that cost: for those eight days the only scheduled work on this Mac was
 the two launchd agents above, i.e. `voltaat-sync` (hourly) and
 `supplier-refresh` (daily). The other six jobs — `delivery-promises`,
