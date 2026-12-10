@@ -52,26 +52,42 @@ CRED="$HOME/.cloudflared/$ID.json"
 [ -f "$CRED" ] || { echo "Missing tunnel credentials $CRED — delete the tunnel in Cloudflare and run this again."; exit 1; }
 echo "tunnel $NAME = $ID"
 
-# 3. Config: both hostnames go to the local site, everything else 404.
+# 3. Config: all four hostnames go to the local site, everything else 404.
 #    The original Host header is passed through, so the app's own
-#    www -> apex redirect still fires.
+#    www -> apex redirect still fires, and middleware.ts can tell which of the
+#    three sites a request is for (lib/hosts/site.ts).
+#    This file is overwritten wholesale, so everything the live tunnel needs has
+#    to be here -- anything missing is silently lost when this script re-runs.
 cat > "$HOME/.cloudflared/config.yml" <<CFG
 tunnel: $ID
 credentials-file: $CRED
 loglevel: info
+# TCP instead of QUIC/UDP (2026-12-01). The four QUIC connections were dying
+# together with "timeout: no recent network activity" -- 209 reconnects in 9
+# days, on exactly the days the site returned 502 and 530 to visitors. This
+# network drops or throttles UDP; http2 rides TCP. Do not remove.
+protocol: http2
 metrics: 127.0.0.1:20241
 ingress:
   - hostname: gestaltung360.com
     service: http://127.0.0.1:3000
   - hostname: www.gestaltung360.com
     service: http://127.0.0.1:3000
+  # Staff addresses (owner, 9 Dec 2026): one site per job. The app decides what
+  # each may serve; the tunnel just carries them to the same local server.
+  - hostname: dashboard.gestaltung360.com
+    service: http://127.0.0.1:3000
+  - hostname: inventory.gestaltung360.com
+    service: http://127.0.0.1:3000
   - service: http_status:404
 CFG
 "$CF" tunnel ingress validate
 
-# 4. DNS: point both names at the tunnel.
+# 4. DNS: point all four names at the tunnel.
 "$CF" tunnel route dns --overwrite-dns "$NAME" gestaltung360.com
 "$CF" tunnel route dns --overwrite-dns "$NAME" www.gestaltung360.com
+"$CF" tunnel route dns --overwrite-dns "$NAME" dashboard.gestaltung360.com
+"$CF" tunnel route dns --overwrite-dns "$NAME" inventory.gestaltung360.com
 
 # 5. Keep it running and bring it back after a reboot.
 LABEL=com.gestaltung.tunnel; PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
