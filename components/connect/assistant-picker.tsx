@@ -26,10 +26,10 @@ const ASSISTANTS: { id: AssistantId; status: Status; steps: number; notes: numbe
   { id: "gemini", status: "no", steps: 4, notes: 2 },
 ];
 
-const STATUS_STYLE: Record<Status, { tile: string; icon: typeof Info }> = {
-  ok: { tile: "border-s-4 border-s-cobalt", icon: Check },
-  limited: { tile: "border-s-4 border-s-amber-500", icon: TriangleAlert },
-  no: { tile: "border-s-4 border-s-rose-500", icon: XCircle },
+const STATUS_STYLE: Record<Status, { tile: string; icon: typeof Info; iconClass: string }> = {
+  ok: { tile: "border-s-4 border-s-cobalt", icon: Check, iconClass: "text-cobalt" },
+  limited: { tile: "border-s-4 border-s-amber-500", icon: TriangleAlert, iconClass: "text-amber-500" },
+  no: { tile: "border-s-4 border-s-rose-500", icon: XCircle, iconClass: "text-rose-500" },
 };
 
 export function AssistantPicker({ mcpUrl }: { mcpUrl: string }) {
@@ -103,7 +103,11 @@ export function AssistantPicker({ mcpUrl }: { mcpUrl: string }) {
         className="space-y-5"
       >
         <div className={cn("tile flex items-start gap-3", STATUS_STYLE[current.status].tile)}>
-          <StatusIcon className="mt-0.5 h-5 w-5 shrink-0 text-cobalt" strokeWidth={1.75} aria-hidden />
+          <StatusIcon
+            className={cn("mt-0.5 h-5 w-5 shrink-0", STATUS_STYLE[current.status].iconClass)}
+            strokeWidth={1.75}
+            aria-hidden
+          />
           <div className="min-w-0 space-y-1">
             <p className="title-card">{t(`${current.id}AvailTitle`)}</p>
             <p className="text-sm leading-relaxed text-body">{t(`${current.id}Avail`)}</p>
