@@ -284,7 +284,13 @@ async function publishedPart(sku: string): Promise<Part | null> {
   const supabase = createPublicClient();
   if (!supabase) return null;
   // Named public columns: anon may not select the cost / sourcing columns (0105).
-  const { data } = await supabase.from("parts").select(PART_PUBLIC_COLUMNS).eq("sku", sku).eq("is_published", true).maybeSingle();
+  const read = () => supabase.from("parts").select(PART_PUBLIC_COLUMNS).eq("sku", sku).eq("is_published", true).maybeSingle();
+  let { data, error } = await read();
+  if (error) ({ data, error } = await read());
+  // A failed read must not be cached as "no such product": unstable_cache would
+  // keep that answer for 24 h and the page would say "not found" until a purge.
+  // Throwing caches nothing; the next visit asks again (the 7-9 Dec 404s).
+  if (error) throw new Error(`[store] product read failed for ${sku}: ${error.message}`);
   // Cost / income / sourcing internals never enter the cached public row (P2-07).
   return data ? withoutPrivateFields(data as Part) : null;
 }
