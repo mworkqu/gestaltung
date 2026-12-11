@@ -15,6 +15,7 @@ import {
   MEASURED,
   parseAccessLog,
   whereTheyStop,
+  newProjectVisits,
   type AccessEntry,
 } from "@/lib/mobile/sections/traffic";
 
@@ -652,10 +653,30 @@ describe("real page opens", () => {
       ["Checkout", "1", "50%"],
       ["Order placed", "1", "100%"],
       ['"Plan my project"', "1", "—"],
-      ["Project started", "1", "100%"],
+      ["Project started", "1", "—"],
       ['"Build this for me"', "1", "—"],
       ["Request sent", "not measured", "the form confirms on the same page"],
     ]);
+  });
+
+  it("counts a project started from a product page by its first-seen id", () => {
+    const DAY = 86_400_000;
+    const id = (n: string) => `${n}0000000-0000-4000-8000-000000000000`;
+    const open = (p: string, t: number, v: string) => line({ p, t, v, o: 1, s: 204 });
+    const req = (p: string, t: number, v: string, extra: object = {}) => line({ p, t, v, f: 1, ...extra });
+    const opens = [open("/en/store/VLT-1", T + DAY, "new"), open("/en/projects/new", T + DAY, "plan")];
+    const requests = [
+      // Seen on the first day of the window: maybe an old project, not counted.
+      req(`/en/projects/${id("a")}/studio`, T, "owner"),
+      req(`/en/projects/${id("a")}/studio`, T + 2 * DAY, "owner2"),
+      // "Add to project" on a product page: the new project's link is loaded at once.
+      req(`/en/projects/${id("b")}`, T + DAY + 5, "new"),
+      // A robot finding a project id is not a person starting one.
+      req(`/en/projects/${id("c")}`, T + DAY + 9, "bot", { b: 1 }),
+    ];
+    const rows = whereTheyStop(opens, requests).rows;
+    expect(rows.find((r) => r[0] === "Project started")).toEqual(["Project started", "1", "—"]);
+    expect(newProjectVisits(requests).size).toBe(1);
   });
 
   it("answers \"not measured\" for every step when there are no real opens", () => {

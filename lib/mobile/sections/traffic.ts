@@ -223,7 +223,12 @@ const FUNNEL: { step: string; match: RegExp | null; of?: string; after?: string;
   { step: "Checkout", match: new RegExp(`${LOCALE}/store/checkout$`), of: "Cart" },
   { step: "Order placed", match: new RegExp(`${LOCALE}/store/checkout/success$`), of: "Checkout" },
   { step: "\"Plan my project\"", match: new RegExp(`${LOCALE}/projects/new$`) },
-  { step: "Project started", match: new RegExp(`${LOCALE}/projects/(?!new(?:/|$))[^/]+`), of: "\"Plan my project\"", after: "\"Plan my project\"" },
+  // Most projects are not started from "Plan my project": "Add to project" on a
+  // product page creates one where the visitor stands (2026-12-06), and the
+  // project page is often never opened. So this step also counts a visit whose
+  // requests show a project id the log had never seen (newProjectVisits), and
+  // it is not a share of "Plan my project".
+  { step: "Project started", match: new RegExp(`${LOCALE}/projects/(?!new(?:/|$))[^/]+`), after: "\"Plan my project\"" },
   { step: "\"Build this for me\"", match: new RegExp(`${LOCALE}/order$`) },
   // The request form answers on the same page, so no page open marks it.
   { step: "Request sent", match: null, of: "\"Build this for me\"", why: "the form confirms on the same page" },
@@ -234,7 +239,38 @@ const FUNNEL: { step: string; match: RegExp | null; of?: string; after?: string;
  * opens to count, every row says "not measured" rather than a number that
  * would include background loading.
  */
-export function whereTheyStop(opens: AccessEntry[]): Table {
+const PROJECT_ID = new RegExp(`${LOCALE}/projects/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)`, "i");
+// A project id first seen this soon after the log window starts may be an old
+// project the log simply had not shown yet, so it is not called new.
+export const NEW_PROJECT_SETTLE_MS = 86_400_000;
+
+/**
+ * The visits (day|visitor) that started a project: the first request of the
+ * window that names a project id belongs to the visit that created it. When a
+ * project is made, its page link is rendered and loaded at once (a background
+ * load, f), even if the visitor never opens it; a project that already existed
+ * would have shown up earlier in the window. Robots (b) are left out.
+ */
+export function newProjectVisits(requests: AccessEntry[]): Set<string> {
+  const out = new Set<string>();
+  if (!requests.length) return out;
+  let start = Infinity;
+  for (const e of requests) if (e.t < start) start = e.t;
+  const first = new Map<string, AccessEntry>();
+  for (const e of [...requests].sort((a, b) => a.t - b.t)) {
+    const m = PROJECT_ID.exec(e.p);
+    if (!m) continue;
+    const id = m[1].toLowerCase();
+    if (!first.has(id)) first.set(id, e);
+  }
+  for (const e of first.values()) {
+    if (e.b === 1 || !e.v || e.s >= 400 || e.t - start < NEW_PROJECT_SETTLE_MS) continue;
+    out.add(`${new Date(e.t).toISOString().slice(0, 10)}|${e.v}`);
+  }
+  return out;
+}
+
+export function whereTheyStop(opens: AccessEntry[], requests: AccessEntry[] = []): Table {
   const visits = new Map<string, AccessEntry[]>();
   for (const e of opens) {
     if (!e.v) continue;
@@ -249,11 +285,13 @@ export function whereTheyStop(opens: AccessEntry[]): Table {
     return at;
   };
   const reached = new Map<string, number>();
+  const started = newProjectVisits(requests);
+  const counted = new Set<string>();
   for (const row of FUNNEL) {
     if (!row.match) continue;
     const before = row.after ? FUNNEL.find((f) => f.step === row.after)?.match : null;
     let n = 0;
-    for (const list of visits.values()) {
+    for (const [key, list] of visits) {
       const at = firstAt(list, row.match);
       if (at === null) continue;
       if (before) {
@@ -261,6 +299,10 @@ export function whereTheyStop(opens: AccessEntry[]): Table {
         if (earlier === null || earlier > at) continue;
       }
       n += 1;
+      counted.add(`${row.step}|${key}`);
+    }
+    if (row.step === "Project started") {
+      for (const key of started) if (!counted.has(`${row.step}|${key}`)) n += 1;
     }
     reached.set(row.step, n);
   }
@@ -462,7 +504,7 @@ export function buildTraffic(input: TrafficInput): Section {
   };
 
   const tables: Table[] = [
-    whereTheyStop(opens),
+    whereTheyStop(opens, all),
     howCounted,
     {
       title: "Most opened pages",
