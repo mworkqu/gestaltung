@@ -6,13 +6,16 @@
 // with no projects yet can start one here; the product is added to it.
 
 import { useEffect, useId, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Check, FolderPlus, Loader2 } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { addProductToProject, createProjectNamed, listRecentProjects, type ProjectChoice } from "@/lib/projects/client/add-to-project";
-import { ensureSession, getCurrentUser } from "@/lib/supabase/guest";
+import { ensureSession, getCurrentUser, isGuest } from "@/lib/supabase/guest";
+import { isValidPhone } from "@/lib/phone";
 import { Button } from "@/components/ui/button";
+import { PhoneInput } from "@/components/phone-input";
+import { captchaHeaders, guestCaptchaToken } from "@/components/prototyping/guest-captcha";
 
 type Project = ProjectChoice;
 
@@ -25,6 +28,9 @@ export function AddToProjectButton({ partId, partName }: { partId: string; partN
   const [error, setError] = useState(false);
   const [limit, setLimit] = useState(false);
   const [newName, setNewName] = useState("");
+  // A visitor who is not signed in has just made a project: ask (optionally)
+  // how to reach them, or nobody can follow it up (the 6 Dec LEGO project).
+  const [askContact, setAskContact] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
 
@@ -65,6 +71,7 @@ export function AddToProjectButton({ partId, partName }: { partId: string; partN
       const data = await createProjectNamed(user.id, name);
       setBusy(false);
       await addTo(data);
+      setAskContact(isGuest(user));
     } catch (e) {
       setBusy(false);
       setError(true);
@@ -75,13 +82,14 @@ export function AddToProjectButton({ partId, partName }: { partId: string; partN
 
   if (added) {
     return (
-      <span className="inline-flex items-center gap-2 text-sm font-medium text-emerald-700">
+      <div className="inline-flex flex-wrap items-center gap-2 text-sm font-medium text-emerald-700">
         <Check className="h-4 w-4" />
         {t("addedToProject")}{" "}
         <Link href={`/projects/${added.id}`} className="font-semibold text-cobalt hover:underline">
           {added.name}
         </Link>
-      </span>
+        {askContact && <GuestContact projectId={added.id} projectName={added.name} />}
+      </div>
     );
   }
 
@@ -145,5 +153,72 @@ export function AddToProjectButton({ partId, partName }: { partId: string; partN
         </div>
       )}
     </div>
+  );
+}
+
+/** Optional first name + WhatsApp after a guest's new project; sent as a lead the owner sees. */
+function GuestContact({ projectId, projectName }: { projectId: string; projectName: string }) {
+  const t = useTranslations("Parts");
+  const locale = useLocale();
+  const id = useId();
+  const [state, setState] = useState<"ask" | "sending" | "sent" | "failed" | "skipped">("ask");
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const name = String(form.get("name") ?? "").trim();
+    const phone = String(form.get("phone") ?? "").trim();
+    if (!name || !isValidPhone(phone)) return setState("failed");
+    setState("sending");
+    try {
+      const token = await guestCaptchaToken();
+      const res = await fetch("/api/store-lead", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...captchaHeaders(token) },
+        body: JSON.stringify({
+          source: "project_contact",
+          name,
+          phone,
+          locale,
+          projectId,
+          message: `Started project "${projectName}" (${projectId}) from a product page, not signed in.`,
+        }),
+      });
+      setState(res.ok ? "sent" : "failed");
+    } catch {
+      setState("failed");
+    }
+  }
+
+  if (state === "skipped") return null;
+  if (state === "sent") return <p className="basis-full text-sm text-emerald-700">{t("guestContactThanks")}</p>;
+
+  return (
+    <form onSubmit={onSubmit} className="neu mt-2 basis-full space-y-2 p-3 text-start text-sm font-normal text-body">
+      <p className="font-semibold text-heading">{t("guestContactTitle")}</p>
+      <p className="text-mutedtext">{t("guestContactBody")}</p>
+      <label htmlFor={`${id}-name`} className="sr-only">{t("guestContactName")}</label>
+      <input
+        id={`${id}-name`}
+        name="name"
+        required
+        maxLength={60}
+        autoComplete="given-name"
+        placeholder={t("guestContactName")}
+        className="w-full rounded-xl border border-white/60 bg-panel px-4 py-3 shadow-neu-inset focus:outline-none focus:ring-2 focus:ring-cobalt/60"
+      />
+      <label htmlFor={`${id}-phone`} className="sr-only">{t("guestContactPhone")}</label>
+      <PhoneInput id={`${id}-phone`} name="phone" placeholder={t("guestContactPhone")} />
+      {state === "failed" && <p role="alert" className="text-red-700">{t("guestContactFailed")}</p>}
+      <div className="flex gap-2">
+        <Button type="submit" disabled={state === "sending"} className="rounded-full">
+          {state === "sending" && <Loader2 className="h-4 w-4 animate-spin" />}
+          {t("guestContactSend")}
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setState("skipped")} className="rounded-full">
+          {t("guestContactSkip")}
+        </Button>
+      </div>
+    </form>
   );
 }

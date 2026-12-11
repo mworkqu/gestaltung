@@ -61,6 +61,15 @@ export const SOURCES: Record<string, LeadSourceDef> = {
     subject: (n, { count }) => `New project brief — ${n}${count ? ` · ${count} file${count === 1 ? "" : "s"}` : ""}`,
     fallbackMessage: "Project brief.",
   },
+  // "Save to a project" on a product page by a visitor who is not signed in
+  // (2026-12-11): the optional first name + WhatsApp asked right after the
+  // project is made, so a guest project is no longer one nobody can follow up
+  // (28 of 53 projects had no account on 11 Dec).
+  project_contact: {
+    label: "Guest project contact",
+    subject: (n) => `Guest started a project — ${n}`,
+    fallbackMessage: "Guest project — contact details.",
+  },
   // A project sent from the client's own AI chat through the MCP server
   // (lib/plugin/server). The server writes this lead itself; the subject names
   // the chat app, see pluginProjectSubject.
