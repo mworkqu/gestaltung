@@ -182,6 +182,51 @@ export function flagFastVisits(entries: AccessEntry[]): AccessEntry[] {
   return entries.map((e) => (e.v && !e.b && fast.has(visitKey(e)) ? { ...e, b: 1 as const } : e));
 }
 
+// Crawlers that spread over many addresses ask for one page per address, so
+// neither rule above can see them (measured 5-10 Dec 2026). Two shapes, both
+// judged over one visitor's whole day:
+//  - a lone page: the visit is exactly one request, a page, with no referrer,
+//    no picture, script or style, and no report that it was shown. A browser
+//    always asks for more than the page. (10 Dec 21:00: 193 such visits from
+//    about 70 countries, all product pages.)
+//  - a ghost open: a browser that runs scripts, so it reports one product page
+//    shown, but the server never sent that page and nobody clicked to it: only
+//    the background loads every visit makes. (9 Dec 10:37: 20 US visits; the
+//    Singapore runs of 5-8 Dec.)
+// On 5-10 Dec these removed 661 visits and none of the 40 real Qatar visitors.
+const PRODUCT_PAGE = /^\/(?:en|ar)\/store\/(?!cart$|checkout$|search$|collections$)[^/]+$/;
+
+/** The entries, with every line of a lone-page or ghost-open visit marked as a crawler's. */
+export function flagGhostVisits(entries: AccessEntry[]): AccessEntry[] {
+  const byVisit = new Map<string, AccessEntry[]>();
+  for (const e of entries) {
+    if (!e.v) continue;
+    const key = visitKey(e);
+    const list = byVisit.get(key) ?? [];
+    list.push(e);
+    byVisit.set(key, list);
+  }
+  // Only days the browser reported shown pages on: before that a person's
+  // visit could look exactly like a lone page.
+  const reporting = new Set<string>();
+  for (const e of entries) if (e.o === 1) reporting.add(new Date(e.t).toISOString().slice(0, 10));
+  const ghosts = new Set<string>();
+  for (const [key, list] of byVisit) {
+    if (!reporting.has(key.slice(0, 10)) || list.some((e) => e.b === 1)) continue;
+    if (list.length === 1) {
+      const e = list[0];
+      if (!e.o && !e.f && !e.n && !e.r && isPagePath(e.p)) ghosts.add(key);
+      continue;
+    }
+    const opens = list.filter((e) => e.o === 1);
+    const sent = list.some((e) => !e.o && !e.f && isPagePath(e.p));
+    const clicked = list.some((e) => e.n === 1);
+    if (opens.length === 1 && PRODUCT_PAGE.test(opens[0].p) && !sent && !clicked) ghosts.add(key);
+  }
+  if (!ghosts.size) return entries;
+  return entries.map((e) => (e.v && !e.b && ghosts.has(visitKey(e)) ? { ...e, b: 1 as const } : e));
+}
+
 /** How one day's page views were arrived at, in the owner's words. */
 export const MEASURED = {
   exact: "real page opens",
@@ -383,7 +428,7 @@ export function buildTraffic(input: TrafficInput): Section {
   const from = now - days * 86_400_000;
   const half = now - (days / 2) * 86_400_000;
 
-  const inWindow = flagFastVisits(input.entries.filter((e) => e.t >= from));
+  const inWindow = flagGhostVisits(flagFastVisits(input.entries.filter((e) => e.t >= from)));
   // A "page shown" report is not a request the server answered: it is kept out
   // of everything about answers, errors, speed and crawlers.
   const all = inWindow.filter((e) => !e.o);

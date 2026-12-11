@@ -16,6 +16,7 @@ import {
   parseAccessLog,
   whereTheyStop,
   newProjectVisits,
+  flagGhostVisits,
   type AccessEntry,
 } from "@/lib/mobile/sections/traffic";
 
@@ -657,6 +658,30 @@ describe("real page opens", () => {
       ['"Build this for me"', "1", "—"],
       ["Request sent", "not measured", "the form confirms on the same page"],
     ]);
+  });
+
+  it("marks lone-page and ghost-open visits as crawlers, and leaves people alone", () => {
+    const entries = [
+      // Lone page: one request, a product page, nothing else all day.
+      line({ p: "/en/store/VLT-9", v: "lone", r: "" }),
+      // Ghost open: background loads and one product "shown", never sent, never clicked.
+      line({ p: "/_next/static/chunks/main.js", v: "ghost", r: "gestaltung360.com" }),
+      line({ p: "/en/design", v: "ghost", f: 1, r: "gestaltung360.com" }),
+      line({ p: "/en/store/VLT-9", v: "ghost", o: 1, s: 204, r: "" }),
+      // A person: the page was sent, assets loaded, then reported shown.
+      line({ p: "/en/store/VLT-9", v: "person", r: "www.google.com" }),
+      line({ p: "/_next/static/chunks/main.js", v: "person", r: "gestaltung360.com" }),
+      line({ p: "/en/store/VLT-9", v: "person", o: 1, s: 204, r: "" }),
+      // A person who clicked to the product from a page already loaded.
+      line({ p: "/en/store", v: "clicker", o: 1, s: 204, r: "" }),
+      line({ p: "/en/store/VLT-9", v: "clicker", n: 1, r: "gestaltung360.com" }),
+      line({ p: "/en/store/VLT-9", v: "clicker", o: 1, s: 204, r: "" }),
+    ];
+    const flagged = flagGhostVisits(entries);
+    const bot = (v: string) => flagged.filter((e) => e.v === v).every((e) => e.b === 1);
+    expect(bot("lone")).toBe(true);
+    expect(bot("ghost")).toBe(true);
+    expect(flagged.filter((e) => e.v === "person" || e.v === "clicker").some((e) => e.b === 1)).toBe(false);
   });
 
   it("counts a project started from a product page by its first-seen id", () => {
