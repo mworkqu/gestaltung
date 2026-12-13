@@ -68,6 +68,12 @@ export type TrafficInput = {
   windowDays: number;
   /** Days the log actually covers, for an honest "since" note. */
   daysOnFile: number;
+  /**
+   * Ids of the projects the database says were created inside the window.
+   * With it, "Project started" counts those and nothing else; without it the
+   * log has to guess (see newProjectVisits).
+   */
+  projectsCreated?: string[];
   now?: number;
 };
 
@@ -185,16 +191,20 @@ export function flagFastVisits(entries: AccessEntry[]): AccessEntry[] {
 // Crawlers that spread over many addresses ask for one page per address, so
 // neither rule above can see them (measured 5-10 Dec 2026). Two shapes, both
 // judged over one visitor's whole day:
-//  - a lone page: the visit is exactly one request, a page, with no referrer,
-//    no picture, script or style, and no report that it was shown. A browser
-//    always asks for more than the page. (10 Dec 21:00: 193 such visits from
-//    about 70 countries, all product pages.)
+//  - bare pages: the visit is only page requests (one, or a few through the
+//    day), with no outside referrer, no picture, script or style, and no
+//    report that a page was shown. A browser always asks for more than the
+//    page. (10 Dec 21:00: 193 such visits from about 70 countries, all
+//    product pages. Since 12 Dec most of them send our own address as the
+//    referrer, which the first version of this rule let through.)
 //  - a ghost open: a browser that runs scripts, so it reports one product page
 //    shown, but the server never sent that page and nobody clicked to it: only
-//    the background loads every visit makes. (9 Dec 10:37: 20 US visits; the
-//    Singapore runs of 5-8 Dec.)
+//    the background loads every visit makes, or nothing at all. (9 Dec 10:37:
+//    20 US visits; the Singapore runs of 5-8 Dec, which are a lone "shown"
+//    report each and slipped through until 13 Dec.)
 // On 5-10 Dec these removed 661 visits and none of the 40 real Qatar visitors.
 const PRODUCT_PAGE = /^\/(?:en|ar)\/store\/(?!cart$|checkout$|search$|collections$)[^/]+$/;
+const OWN_HOST = /(?:^|\.)gestaltung360\.com$/i;
 
 /** The entries, with every line of a lone-page or ghost-open visit marked as a crawler's. */
 export function flagGhostVisits(entries: AccessEntry[]): AccessEntry[] {
@@ -213,9 +223,15 @@ export function flagGhostVisits(entries: AccessEntry[]): AccessEntry[] {
   const ghosts = new Set<string>();
   for (const [key, list] of byVisit) {
     if (!reporting.has(key.slice(0, 10)) || list.some((e) => e.b === 1)) continue;
-    if (list.length === 1) {
-      const e = list[0];
-      if (!e.o && !e.f && !e.n && !e.r && isPagePath(e.p)) ghosts.add(key);
+    // Only a robot reads the robots file.
+    if (list.some((e) => e.p === "/robots.txt")) {
+      ghosts.add(key);
+      continue;
+    }
+    // Bare pages: every line of the day is a page the server sent, with no
+    // referrer or only our own (crawlers fake that one; 12 Dec: 54 of 61).
+    if (list.every((e) => !e.o && !e.f && !e.n && isPagePath(e.p) && (!e.r || OWN_HOST.test(e.r)))) {
+      ghosts.add(key);
       continue;
     }
     const opens = list.filter((e) => e.o === 1);
@@ -225,6 +241,52 @@ export function flagGhostVisits(entries: AccessEntry[]): AccessEntry[] {
   }
   if (!ghosts.size) return entries;
   return entries.map((e) => (e.v && !e.b && ghosts.has(visitKey(e)) ? { ...e, b: 1 as const } : e));
+}
+
+// A robot fleet that runs real browsers looks, one visit at a time, exactly
+// like a person who read one page and left: the page is sent, the pictures
+// load, the page is reported shown. What gives it away is that several of them
+// arrive together, each straight onto a DIFFERENT page, with no referrer and
+// no click (12 Dec 2026, 01:10-01:13 Qatar time: /en, /en/pricing, /en/about,
+// /en/terms and a case study from five new visitors, 5 of that day's 7).
+// People who arrive together come from one shared link, so they land on the
+// same page: a landing page two of them share is never counted.
+export const BURST_MIN_VISITS = 3;
+export const BURST_WINDOW_MS = 180_000;
+const BURST_MAX_OPENS = 2;
+
+/** The entries, with every line of a burst visit marked as a crawler's. */
+export function flagBurstVisits(entries: AccessEntry[]): AccessEntry[] {
+  const byVisit = new Map<string, AccessEntry[]>();
+  for (const e of entries) {
+    if (!e.v) continue;
+    const key = visitKey(e);
+    const list = byVisit.get(key) ?? [];
+    list.push(e);
+    byVisit.set(key, list);
+  }
+  // A candidate: one or two pages shown, nothing clicked, nobody sent them.
+  const candidates: { key: string; at: number; landing: string }[] = [];
+  for (const [key, list] of byVisit) {
+    if (list.some((e) => e.b === 1 || e.n === 1 || (e.r && !OWN_HOST.test(e.r)))) continue;
+    const opens = list.filter((e) => e.o === 1 && isPagePath(e.p)).sort((a, b) => a.t - b.t);
+    if (!opens.length || opens.length > BURST_MAX_OPENS) continue;
+    let at = Infinity;
+    for (const e of list) if (e.t < at) at = e.t;
+    candidates.push({ key, at, landing: opens[0].p });
+  }
+  candidates.sort((a, b) => a.at - b.at);
+  const burst = new Set<string>();
+  for (let i = 0; i < candidates.length; i += 1) {
+    const group = [];
+    for (let j = i; j < candidates.length && candidates[j].at - candidates[i].at <= BURST_WINDOW_MS; j += 1) group.push(candidates[j]);
+    const seen = new Map<string, number>();
+    for (const c of group) seen.set(c.landing, (seen.get(c.landing) ?? 0) + 1);
+    const alone = group.filter((c) => seen.get(c.landing) === 1);
+    if (alone.length >= BURST_MIN_VISITS) for (const c of alone) burst.add(c.key);
+  }
+  if (!burst.size) return entries;
+  return entries.map((e) => (e.v && !e.b && burst.has(visitKey(e)) ? { ...e, b: 1 as const } : e));
 }
 
 /** How one day's page views were arrived at, in the owner's words. */
@@ -274,9 +336,8 @@ const FUNNEL: { step: string; match: RegExp | null; of?: string; after?: string;
   // requests show a project id the log had never seen (newProjectVisits), and
   // it is not a share of "Plan my project".
   { step: "Project started", match: new RegExp(`${LOCALE}/projects/(?!new(?:/|$))[^/]+`), after: "\"Plan my project\"" },
-  { step: "\"Build this for me\"", match: new RegExp(`${LOCALE}/order$`) },
-  // The request form answers on the same page, so no page open marks it.
-  { step: "Request sent", match: null, of: "\"Build this for me\"", why: "the form confirms on the same page" },
+  // "Build this for me" (/order) is not a step any more: since 2026-12 it
+  // redirects to "Plan my project", so its row could only ever say 0.
 ];
 
 /**
@@ -289,18 +350,29 @@ const PROJECT_ID = new RegExp(`${LOCALE}/projects/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a
 // project the log simply had not shown yet, so it is not called new.
 export const NEW_PROJECT_SETTLE_MS = 86_400_000;
 
+const STAFF_PAGE = new RegExp(`${LOCALE}/dashboard/.+`);
+
 /**
  * The visits (day|visitor) that started a project: the first request of the
  * window that names a project id belongs to the visit that created it. When a
  * project is made, its page link is rendered and loaded at once (a background
- * load, f), even if the visitor never opens it; a project that already existed
- * would have shown up earlier in the window. Robots (b) are left out.
+ * load, f), even if the visitor never opens it. Robots (b) are left out, and
+ * so are staff (a visit that opens a dashboard page): their project list
+ * loads the links of old projects, and on 8 Dec 2026 four of those were
+ * counted as started that day.
+ *
+ * `created` = the ids the database says were created in the window. Given,
+ * only those count. Not given, the log guesses: a project that already existed
+ * would have shown up earlier in the window.
  */
-export function newProjectVisits(requests: AccessEntry[]): Set<string> {
+export function newProjectVisits(requests: AccessEntry[], created?: string[]): Set<string> {
   const out = new Set<string>();
   if (!requests.length) return out;
   let start = Infinity;
   for (const e of requests) if (e.t < start) start = e.t;
+  const isNew = created ? new Set(created.map((id) => id.toLowerCase())) : null;
+  const staff = new Set<string>();
+  for (const e of requests) if (e.v && STAFF_PAGE.test(e.p)) staff.add(visitKey(e));
   const first = new Map<string, AccessEntry>();
   for (const e of [...requests].sort((a, b) => a.t - b.t)) {
     const m = PROJECT_ID.exec(e.p);
@@ -308,14 +380,15 @@ export function newProjectVisits(requests: AccessEntry[]): Set<string> {
     const id = m[1].toLowerCase();
     if (!first.has(id)) first.set(id, e);
   }
-  for (const e of first.values()) {
-    if (e.b === 1 || !e.v || e.s >= 400 || e.t - start < NEW_PROJECT_SETTLE_MS) continue;
-    out.add(`${new Date(e.t).toISOString().slice(0, 10)}|${e.v}`);
+  for (const [id, e] of first) {
+    if (e.b === 1 || !e.v || e.s >= 400 || staff.has(visitKey(e))) continue;
+    if (isNew ? !isNew.has(id) : e.t - start < NEW_PROJECT_SETTLE_MS) continue;
+    out.add(visitKey(e));
   }
   return out;
 }
 
-export function whereTheyStop(opens: AccessEntry[], requests: AccessEntry[] = []): Table {
+export function whereTheyStop(opens: AccessEntry[], requests: AccessEntry[] = [], created?: string[]): Table {
   const visits = new Map<string, AccessEntry[]>();
   for (const e of opens) {
     if (!e.v) continue;
@@ -330,7 +403,7 @@ export function whereTheyStop(opens: AccessEntry[], requests: AccessEntry[] = []
     return at;
   };
   const reached = new Map<string, number>();
-  const started = newProjectVisits(requests);
+  const started = newProjectVisits(requests, created);
   const counted = new Set<string>();
   for (const row of FUNNEL) {
     if (!row.match) continue;
@@ -428,7 +501,7 @@ export function buildTraffic(input: TrafficInput): Section {
   const from = now - days * 86_400_000;
   const half = now - (days / 2) * 86_400_000;
 
-  const inWindow = flagGhostVisits(flagFastVisits(input.entries.filter((e) => e.t >= from)));
+  const inWindow = flagBurstVisits(flagGhostVisits(flagFastVisits(input.entries.filter((e) => e.t >= from))));
   // A "page shown" report is not a request the server answered: it is kept out
   // of everything about answers, errors, speed and crawlers.
   const all = inWindow.filter((e) => !e.o);
@@ -549,7 +622,7 @@ export function buildTraffic(input: TrafficInput): Section {
   };
 
   const tables: Table[] = [
-    whereTheyStop(opens, all),
+    whereTheyStop(opens, all, input.projectsCreated),
     howCounted,
     {
       title: "Most opened pages",

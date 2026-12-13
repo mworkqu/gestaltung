@@ -17,6 +17,7 @@ import {
   whereTheyStop,
   newProjectVisits,
   flagGhostVisits,
+  flagBurstVisits,
   type AccessEntry,
 } from "@/lib/mobile/sections/traffic";
 
@@ -655,8 +656,6 @@ describe("real page opens", () => {
       ["Order placed", "1", "100%"],
       ['"Plan my project"', "1", "—"],
       ["Project started", "1", "—"],
-      ['"Build this for me"', "1", "—"],
-      ["Request sent", "not measured", "the form confirms on the same page"],
     ]);
   });
 
@@ -704,6 +703,81 @@ describe("real page opens", () => {
     expect(newProjectVisits(requests).size).toBe(1);
   });
 
+  it("marks bare page requests that fake our own address as the referrer (12 Dec)", () => {
+    const entries = [
+      line({ p: "/en/store/VLT-1", v: "self", r: "gestaltung360.com" }),
+      line({ p: "/ar/store/VLT-2", v: "twice", r: "" }),
+      line({ p: "/ar/store/VLT-3", v: "twice", r: "", t: T + 3_600_000 }),
+      line({ p: "/robots.txt", v: "polite", r: "" }),
+      line({ p: "/en/store/VLT-4", v: "polite", r: "", t: T + 4000 }),
+      line({ p: "/_next/static/chunks/main.js", v: "polite", r: "gestaltung360.com", t: T + 5000 }),
+      // A bare page that a search engine sent is left alone.
+      line({ p: "/en/store/VLT-5", v: "sent", r: "www.google.com" }),
+      // The day must be one with shown-page reports.
+      line({ p: "/en", v: "person", o: 1, s: 204 }),
+      line({ p: "/_next/static/chunks/main.js", v: "person", r: "gestaltung360.com" }),
+    ];
+    const flagged = flagGhostVisits(entries);
+    const bot = (v: string) => flagged.filter((e) => e.v === v).every((e) => e.b === 1);
+    expect(bot("self")).toBe(true);
+    expect(bot("twice")).toBe(true);
+    expect(bot("polite")).toBe(true);
+    expect(flagged.filter((e) => e.v === "sent" || e.v === "person").some((e) => e.b === 1)).toBe(false);
+  });
+
+  it("marks a burst of one-page visits on different pages as robots (12 Dec 01:10)", () => {
+    // Each one is a real browser: page sent, a script loaded, page reported shown.
+    const visit = (v: string, p: string, t: number, c = "US") => [
+      line({ p, v, t, c }),
+      line({ p: "/_next/static/chunks/main.js", v, t: t + 1000, c, r: "gestaltung360.com" }),
+      line({ p, v, t: t + 2000, c, o: 1, s: 204 }),
+      line({ p: "/en/store", v, t: t + 2500, c, f: 1, r: "gestaltung360.com" }),
+    ];
+    const burst = [
+      ...visit("b1", "/en", T),
+      ...visit("b2", "/en/pricing", T + 65_000),
+      ...visit("b3", "/en/about", T + 66_000, "RS"),
+      ...visit("b4", "/en/terms", T + 69_000),
+      ...visit("b5", "/en/case-studies/nori-slider", T + 161_000),
+    ];
+    // People: one alone later, one who clicks during the burst, and three who
+    // follow one shared link to the same page at the same time.
+    const people = [
+      ...visit("alone", "/en/contact", T + 3_600_000, "QA"),
+      ...visit("clicks", "/en/design", T + 30_000, "QA"),
+      line({ p: "/en/store", v: "clicks", t: T + 40_000, n: 1, r: "gestaltung360.com" }),
+      ...visit("s1", "/ar/schools", T + 7_200_000, "QA"),
+      ...visit("s2", "/ar/schools", T + 7_230_000, "QA"),
+      ...visit("s3", "/ar/schools", T + 7_260_000, "QA"),
+    ];
+    const flagged = flagBurstVisits([...burst, ...people]);
+    const bots = new Set(flagged.filter((e) => e.b === 1).map((e) => e.v));
+    expect([...bots].sort()).toEqual(["b1", "b2", "b3", "b4", "b5"]);
+    const section = build([...burst, ...people]);
+    expect(section.tiles.find((t) => t.label === "Visitors")?.value).toBe("5");
+  });
+
+  it("does not call an old project started when staff load its link (8 Dec)", () => {
+    const DAY = 86_400_000;
+    const id = (n: string) => `${n}0000000-0000-4000-8000-000000000000`;
+    const requests = [
+      line({ p: "/en", t: T, v: "early" }),
+      // Staff: the dashboard and the project list, whose links load in the background.
+      line({ p: "/en/dashboard/projects", t: T + 2 * DAY, v: "staff" }),
+      line({ p: `/en/projects/${id("a")}`, t: T + 2 * DAY + 5, v: "staff", f: 1 }),
+      line({ p: `/en/projects/${id("b")}`, t: T + 2 * DAY + 6, v: "staff", f: 1 }),
+      // A customer who comes back to an old project: the log alone cannot tell.
+      line({ p: `/en/projects/${id("c")}`, t: T + 2 * DAY + 7, v: "back", f: 1 }),
+      // A real new project.
+      line({ p: `/en/projects/${id("d")}`, t: T + 2 * DAY + 8, v: "new", f: 1 }),
+    ];
+    expect(newProjectVisits(requests).size).toBe(2);
+    expect(newProjectVisits(requests, [id("d")]).size).toBe(1);
+    expect(newProjectVisits(requests, []).size).toBe(0);
+    const opens = [line({ p: "/en", t: T + 2 * DAY, v: "new", o: 1, s: 204 })];
+    expect(whereTheyStop(opens, requests, [id("D")]).rows.find((r) => r[0] === "Project started")).toEqual(["Project started", "1", "—"]);
+  });
+
   it("answers \"not measured\" for every step when there are no real opens", () => {
     const section = buildTraffic({
       entries: [{ t: NOW - 1000, p: "/en/store/cart", s: 200, d: 10, v: "a", b: 0, c: "", r: "" }],
@@ -712,7 +786,7 @@ describe("real page opens", () => {
       now: NOW,
     });
     const table = section.tables.find((t) => t.title === "Where people stop");
-    expect(table?.rows).toHaveLength(10);
+    expect(table?.rows).toHaveLength(8);
     expect(table?.rows.every((r) => r[1] === "not measured")).toBe(true);
   });
 });

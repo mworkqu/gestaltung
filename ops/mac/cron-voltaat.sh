@@ -42,4 +42,25 @@ BODY=${BODY%$'\n'__CODE__*}
 # Never let the secret reach the log, whatever the route echoes back.
 BODY=${BODY//$SECRET/[redacted]}
 log "HTTP $CODE ${BODY:0:500}"
+
+# The sync purged the pages of the products it changed; open them once here so
+# the next visitor does not wait for each (ops/mac/warm-products.mjs). A full
+# purge ("parts") warms the whole list. Local requests only, in the background.
+WARM="$BASE/gestaltung-live/ops/mac/warm-products.mjs"
+if [ "$CODE" = "200" ] && [ -f "$WARM" ]; then
+  export PATH="$HOME/.local/node/bin:$PATH"
+  SKUS=$(printf '%s' "$BODY" | /usr/bin/python3 -I -c 'import json,sys
+try:
+    b = json.load(sys.stdin); tags = b.get("purged") or []
+    print("ALL" if "parts" in tags else ",".join(t[5:] for t in tags if t.startswith("part-")))
+except Exception:
+    pass' 2>/dev/null)
+  if [ "$SKUS" = "ALL" ]; then
+    (cd "$BASE/gestaltung-live" && SITE_ACCESS_LOG_DIR="$BASE/logs/access" nohup node "$WARM" >> "$BASE/logs/warm.log" 2>&1 &)
+    log "warm-up of the whole catalogue started"
+  elif [ -n "$SKUS" ]; then
+    (cd "$BASE/gestaltung-live" && SITE_ACCESS_LOG_DIR="$BASE/logs/access" nohup node "$WARM" --skus "$SKUS" >> "$BASE/logs/warm.log" 2>&1 &)
+    log "warm-up of the changed product pages started"
+  fi
+fi
 case "$CODE" in 200|204) exit 0;; *) exit 1;; esac

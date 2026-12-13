@@ -1,7 +1,9 @@
 #!/bin/bash
 # Health check for the self-hosted site. Run every 5 minutes by launchd
-# (com.gestaltung.health). Checks the PUBLIC url; after 3 failures in a row it
-# restarts the site, and sends at most ONE email per day.
+# (com.gestaltung.health). Checks the PUBLIC url; after 2 failures in a row
+# (5 to 10 minutes) it restarts what is broken and sends at most ONE email per
+# day. If the site answers on this Mac, only the tunnel is restarted; the site
+# is restarted only when it does not answer here.
 #
 # Manual use:  ./mac-health.sh            normal check
 #              ./mac-health.sh --dry-run  check + report, never restart, never email
@@ -18,7 +20,7 @@ PUBLIC_URL="https://gestaltung360.com/"
 LOCAL_URL="http://127.0.0.1:3000/"
 SITE_LABEL="com.gestaltung.site"
 TUNNEL_LABEL="com.gestaltung.tunnel"
-THRESHOLD=3
+THRESHOLD=2
 DRY=0; [ "${1:-}" = "--dry-run" ] && DRY=1
 
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" "$*" >> "$LOG"; }
@@ -85,16 +87,14 @@ log "FAIL public=$PUB local=$LOC (consecutive=$fails/$THRESHOLD)"
 
 [ "$fails" -lt "$THRESHOLD" ] && exit 1
 
+# If the site answers on this Mac, the break is in the tunnel, not the app:
+# restart only the tunnel, so visitors already on the site are not cut off.
+if healthy "$LOC"; then RESTART="$TUNNEL_LABEL"; else RESTART="$SITE_LABEL"; fi
 if [ "$DRY" = 1 ]; then
-  log "DRY RUN: would restart $SITE_LABEL (and $TUNNEL_LABEL if the local site is healthy)"
+  log "DRY RUN: would restart $RESTART"
 else
-  log "restarting $SITE_LABEL after $fails consecutive failures"
-  launchctl kickstart -k "gui/$(id -u)/$SITE_LABEL" 2>>"$LOG" || log "kickstart $SITE_LABEL failed"
-  # If the site answers locally, the break is in the tunnel, not the app.
-  if healthy "$LOC"; then
-    log "local site is healthy, so also restarting $TUNNEL_LABEL"
-    launchctl kickstart -k "gui/$(id -u)/$TUNNEL_LABEL" 2>>"$LOG" || log "kickstart $TUNNEL_LABEL failed (is the tunnel set up yet?)"
-  fi
+  log "restarting $RESTART after $fails consecutive failures"
+  launchctl kickstart -k "gui/$(id -u)/$RESTART" 2>>"$LOG" || log "kickstart $RESTART failed"
 fi
 
 send_email "gestaltung360.com is down (Mac mini)" \
@@ -103,7 +103,7 @@ send_email "gestaltung360.com is down (Mac mini)" \
 public  $PUBLIC_URL -> HTTP $PUB
 local   $LOCAL_URL -> HTTP $LOC
 
-$SITE_LABEL has been restarted. Log: $LOG
+$RESTART has been restarted. Log: $LOG
 At most one of these emails is sent per day."
 
 printf '0\n' > "$FAILFILE"

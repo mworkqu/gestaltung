@@ -86,7 +86,7 @@ export async function loadReport(): Promise<{ ok: true; data: Report } | { ok: f
     peopleSection(db, now),
     championsSection(db, now),
     cadSection(db, now),
-    trafficSection(now),
+    trafficSection(db, now),
   ]);
 
   // Every optional field is filled in before the report leaves the server.
@@ -403,7 +403,7 @@ async function cadSection(db: Db, now: number): Promise<Section | null> {
  * skipped when the directory is not configured or does not exist — on a host
  * that is not the Mac there is no log to read.
  */
-async function trafficSection(now: number): Promise<Section | null> {
+async function trafficSection(db: Db, now: number): Promise<Section | null> {
   const dir = process.env.SITE_ACCESS_LOG_DIR;
   if (!dir) return null;
 
@@ -434,5 +434,11 @@ async function trafficSection(now: number): Promise<Section | null> {
     }
   }
 
-  return buildTraffic({ entries, windowDays: WINDOW_DAYS, daysOnFile: files.length, now });
+  // What the database says was started, so the log does not have to guess. If
+  // the read fails the section falls back to the log's own guess.
+  const since = new Date(now - WINDOW_DAYS * 86_400_000).toISOString();
+  const res = await db.from("projects").select("id").gte("created_at", since).limit(1000);
+  const projectsCreated = res.error || !res.data ? undefined : res.data.map((r) => r.id);
+
+  return buildTraffic({ entries, windowDays: WINDOW_DAYS, daysOnFile: files.length, now, projectsCreated });
 }
