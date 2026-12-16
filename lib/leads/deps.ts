@@ -4,6 +4,7 @@
 import { OWNER_EMAIL, sendEmail } from "@/lib/email";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { createIdeaForLead } from "@/lib/idea/server";
 import { buildQuoteCalc, isMissingQuoteColumn } from "@/lib/studio/server/quote";
 
 import type { LeadDeps } from "./save";
@@ -19,5 +20,6 @@ export function leadDeps(origin: string): LeadDeps {
     buildQuoteCalc,
     isMissingQuoteColumn,
     origin,
+    createIdea: createIdeaForLead,
   };
 }

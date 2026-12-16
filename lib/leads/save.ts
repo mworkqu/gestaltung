@@ -34,9 +34,15 @@ export type LeadDeps = {
   isMissingQuoteColumn: (e: PgError) => boolean;
   /** This deployment's origin: used for the project links and the email footer. */
   origin: string;
+  /**
+   * project_brief (0118): make the lead's idea page and email the client its
+   * link. Resolves to the link token, or null. Optional, so tests can leave it out.
+   */
+  createIdea?: (input: { leadId: string; name: string; phone: string; email: string | null; locale: string; origin: string }) => Promise<string | null>;
 };
 
-export type LeadResult = { saved: boolean; emailed: boolean };
+/** `ideaToken`: project_brief only, the client's /idea/<token> link (null when it could not be made). */
+export type LeadResult = { saved: boolean; emailed: boolean; ideaToken?: string | null };
 
 /** True when at least one of the two steps landed. */
 export function leadDelivered(r: LeadResult): boolean {
@@ -217,6 +223,60 @@ async function composeProject(deps: LeadDeps, lead: ParsedLead): Promise<{ messa
   return { message, files };
 }
 
+/**
+ * project_brief (0118): the server writes the brief with the service role so
+ * the new row's id comes back (anon may insert but not read it back); the idea
+ * page hangs off that id. The body was validated by parseLead and the route's
+ * Turnstile gate ran first. Null without the key or on error (the caller then
+ * uses the anon insert).
+ */
+async function insertBriefWithId(deps: LeadDeps, row: Record<string, unknown>): Promise<string | null> {
+  let svc: DbClient | null = null;
+  try {
+    svc = deps.serviceClient();
+  } catch {
+    svc = null;
+  }
+  if (!svc) return null;
+  try {
+    const { data, error } = await svc.from("inquiries").insert(row as never).select("id").single();
+    if (error) console.error("store-lead: brief insert failed", error.message);
+    return error ? null : (data?.id ?? null);
+  } catch (err) {
+    console.error("store-lead: brief insert failed", err);
+    return null;
+  }
+}
+
+/** The plain lead row: a brief through the service role first (insertBriefWithId), else the caller's anon client. */
+async function saveRow(deps: LeadDeps, row: Record<string, unknown>, isBrief: boolean): Promise<{ saved: boolean; leadId: string | null }> {
+  const leadId = isBrief ? await insertBriefWithId(deps, row) : null;
+  if (leadId) return { saved: true, leadId };
+  try {
+    const supabase = await deps.userClient();
+    const { error } = await supabase.from("inquiries").insert(row as never);
+    return { saved: !error, leadId: null };
+  } catch {
+    return { saved: false, leadId: null };
+  }
+}
+
+/** project_brief: the client's idea page link. Best-effort: never touches the lead or the owner's email. */
+async function makeIdea(
+  deps: LeadDeps,
+  isBrief: boolean,
+  leadId: string | null,
+  input: { name: string; phone: string; email: string | null; locale: string },
+): Promise<string | null> {
+  if (!isBrief || !leadId || !deps.createIdea) return null;
+  try {
+    return await deps.createIdea({ ...input, leadId, origin: deps.origin });
+  } catch (err) {
+    console.error("store-lead: idea page failed", err);
+    return null;
+  }
+}
+
 /** Save the lead to `inquiries` and email the owner. Resolves to which of the two landed. */
 export async function createLead(deps: LeadDeps, lead: ParsedLead): Promise<LeadResult> {
   let message = lead.message;
@@ -245,6 +305,7 @@ export async function createLead(deps: LeadDeps, lead: ParsedLead): Promise<Lead
   const { name, phone, email, locale, contactKind, src, items } = lead;
   let saved = false;
   let emailed = false;
+  let leadId: string | null = null;
 
   // 1) Save to the inquiries table (anon INSERT is allowed by RLS).
   if (deps.canSave) {
@@ -263,16 +324,10 @@ export async function createLead(deps: LeadDeps, lead: ParsedLead): Promise<Lead
         console.error("store-lead: studio quote insert failed", err);
       }
     }
-    if (!saved) {
-      try {
-        const supabase = await deps.userClient();
-        const { error } = await supabase.from("inquiries").insert(row);
-        saved = !error;
-      } catch {
-        saved = false;
-      }
-    }
+    if (!saved) ({ saved, leadId } = await saveRow(deps, row, lead.isBrief));
   }
+
+  const ideaToken = await makeIdea(deps, lead.isBrief, leadId, { name, phone, email, locale });
 
   // 2) Email the owner: the branded lead alert (lib/email/lead-email.ts). The
   // project id and links stay out of the visible text; the card shows the name.
@@ -316,5 +371,5 @@ export async function createLead(deps: LeadDeps, lead: ParsedLead): Promise<Lead
     emailed = false;
   }
 
-  return { saved, emailed };
+  return { saved, emailed, ...(lead.isBrief ? { ideaToken } : {}) };
 }

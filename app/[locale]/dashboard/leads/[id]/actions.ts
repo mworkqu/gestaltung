@@ -9,6 +9,7 @@
 import { revalidatePath } from "next/cache";
 
 import { getSessionContextCached } from "@/lib/auth/guards";
+import { ideaAdminAction } from "@/lib/idea/server";
 import { conceptFormSchema, conceptFromForm, type ConceptFormField } from "@/lib/concept/form";
 import { publishProblems, type PublishProblem } from "@/lib/concept/schema";
 import { asLocale } from "@/lib/locale";
@@ -172,4 +173,16 @@ export async function sendLeadQuote(input: QuoteInput): Promise<SendQuoteResult>
     console.error("[quote] send failed:", err);
     return { ok: false, error: isMissingSchemaObject(err) ? "run_0117" : "failed" };
   }
+}
+
+/**
+ * The idea page's buttons (migration 0118): send to client, regenerate, turn
+ * off / on. super_admin only; the writes use the service role in lib/idea/server.ts.
+ */
+export async function leadIdeaAction(input: { leadId: string; locale: string; action: "send" | "regenerate" | "off" | "on" }): Promise<{ ok: boolean; message?: string }> {
+  if (!(await isAdmin())) return { ok: false, message: "Not allowed." };
+  if (!UUID_RE.test(input.leadId) || !["send", "regenerate", "off", "on"].includes(input.action)) return { ok: false, message: "Invalid." };
+  const r = await ideaAdminAction(input.leadId, input.action);
+  refresh(input.locale, input.leadId);
+  return r;
 }

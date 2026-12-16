@@ -11,7 +11,9 @@ const USER = "11111111-1111-4111-8111-111111111111";
 const PROJECT = "22222222-2222-4222-8222-222222222222";
 const ORIGIN = "https://example.test";
 
-type Insert = { client: string; table: string; row: Record<string, unknown> };
+const LEAD_ID = "33333333-3333-4333-8333-333333333333";
+
+type Insert = { client: string; table: string; row: Record<string, unknown>; selected?: string };
 
 /** A recording stand-in for the Supabase client: projects reads + inquiries inserts. */
 function fakeClient(label: string, log: Insert[], opts: { projectName?: string | null; userId?: string | null; insertError?: { message: string } | null } = {}) {
@@ -22,9 +24,16 @@ function fakeClient(label: string, log: Insert[], opts: { projectName?: string |
       select: () => ({
         eq: () => ({ maybeSingle: async () => ({ data: projectName === null ? null : { name: projectName }, error: null }) }),
       }),
-      insert: async (row: Record<string, unknown>) => {
+      insert: (row: Record<string, unknown>) => {
         log.push({ client: label, table, row });
-        return { error: insertError };
+        const result = { error: insertError };
+        // Awaitable on its own (anon insert), or chained .select("id").single() (project_brief, 0118).
+        return Object.assign(Promise.resolve(result), {
+          select: (cols: string) => {
+            log[log.length - 1].selected = cols;
+            return { single: async () => ({ data: insertError ? null : { id: LEAD_ID }, error: insertError }) };
+          },
+        });
       },
     }),
   } as unknown as SupabaseClient;
@@ -305,5 +314,63 @@ describe("project_request", () => {
     await createLead(deps, parsed.lead);
     expect(inserts[0].row.message).toBe("Project request: no files attached\n\nNotes:\nA smart plant pot.");
     expect(emails[0].subject).toBe("New project request — Sara");
+  });
+});
+
+describe("createLead - project_brief idea page (0118)", () => {
+  const brief = { source: "project_brief", brief: { problem: "A door light for visitors." }, email: "s@x.qa", locale: "ar" };
+
+  it("inserts through the service client with select id and calls createIdea", async () => {
+    const calls: unknown[] = [];
+    const t = setup({
+      createIdea: async (i) => {
+        calls.push(i);
+        return "tok123";
+      },
+    });
+    const r = await createLead(t.deps, lead(brief));
+    expect(r).toEqual({ saved: true, emailed: true, ideaToken: "tok123" });
+    expect(t.inserts).toHaveLength(1);
+    expect(t.inserts[0]).toMatchObject({ client: "service", table: "inquiries", selected: "id" });
+    expect(calls).toEqual([{ leadId: LEAD_ID, name: "Sara", phone: "+97455123456", email: "s@x.qa", locale: "ar", origin: ORIGIN }]);
+  });
+
+  it("createIdea throwing does not break saved or emailed", async () => {
+    const t = setup({
+      createIdea: async () => {
+        throw new Error("boom");
+      },
+    });
+    expect(await createLead(t.deps, lead(brief))).toEqual({ saved: true, emailed: true, ideaToken: null });
+    expect(t.emails).toHaveLength(1);
+  });
+
+  it("without a service client it falls back to the anon insert and makes no idea page", async () => {
+    let called = false;
+    const t = setup({
+      svc: null,
+      createIdea: async () => {
+        called = true;
+        return "x";
+      },
+    });
+    const r = await createLead(t.deps, lead(brief));
+    expect(r).toEqual({ saved: true, emailed: true, ideaToken: null });
+    expect(t.inserts[0].client).toBe("user");
+    expect(called).toBe(false);
+  });
+
+  it("non-brief leads never call createIdea and have no ideaToken key", async () => {
+    let called = false;
+    const t = setup({
+      createIdea: async () => {
+        called = true;
+        return "x";
+      },
+    });
+    const r = await createLead(t.deps, lead({ source: "store_callback" }));
+    expect(called).toBe(false);
+    expect(r).toEqual({ saved: true, emailed: true });
+    expect("ideaToken" in r).toBe(false);
   });
 });

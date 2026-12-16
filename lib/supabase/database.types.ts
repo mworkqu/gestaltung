@@ -3509,6 +3509,92 @@ export type Database = {
           },
         ];
       };
+      idea_pages: {
+        Row: {
+          id: string;
+          inquiry_id: string;
+          token: string;
+          locale: string;
+          status: string;
+          questions: Json | null;
+          answers: Json | null;
+          answered_at: string | null;
+          title_en: string;
+          title_ar: string;
+          summary_en: string;
+          summary_ar: string;
+          html: string | null;
+          visible: boolean;
+          error: string | null;
+          attempts: number;
+          claimed_at: string | null;
+          questions_at: string | null;
+          generated_at: string | null;
+          sent_at: string | null;
+          quote_requested_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          inquiry_id: string;
+          token?: string;
+          locale?: string;
+          status?: string;
+          questions?: JsonInput | null;
+          answers?: JsonInput | null;
+          answered_at?: string | null;
+          title_en?: string;
+          title_ar?: string;
+          summary_en?: string;
+          summary_ar?: string;
+          html?: string | null;
+          visible?: boolean;
+          error?: string | null;
+          attempts?: number;
+          claimed_at?: string | null;
+          questions_at?: string | null;
+          generated_at?: string | null;
+          sent_at?: string | null;
+          quote_requested_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          inquiry_id?: string;
+          token?: string;
+          locale?: string;
+          status?: string;
+          questions?: JsonInput | null;
+          answers?: JsonInput | null;
+          answered_at?: string | null;
+          title_en?: string;
+          title_ar?: string;
+          summary_en?: string;
+          summary_ar?: string;
+          html?: string | null;
+          visible?: boolean;
+          error?: string | null;
+          attempts?: number;
+          claimed_at?: string | null;
+          questions_at?: string | null;
+          generated_at?: string | null;
+          sent_at?: string | null;
+          quote_requested_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "idea_pages_inquiry_id_fkey";
+            columns: ["inquiry_id"];
+            isOneToOne: false;
+            referencedRelation: "inquiries";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       idea_passes: {
         Row: {
           user_id: string;
@@ -5966,9 +6052,13 @@ export type Database = {
       free_shipping_config: { Args: Record<PropertyKey, never>; Returns: Json };
       grant_credits_for_order_internal: { Args: { p_order: string | null }; Returns: boolean };
       grant_for_order: { Args: { p_order: string | null }; Returns: boolean };
+      idea_by_token: { Args: { p_token: string | null }; Returns: Json };
       idea_charge_claim: { Args: { p_project: string | null; p_kind: string | null; p_from_tier: string | null; p_to_tier: string | null; p_estimated: number | null; p_idea_key?: string | null; p_stage?: string | null }; Returns: string };
       idea_charge_fill: { Args: { p_id: string | null; p_charged: number | null; p_prompt_tokens?: number | null; p_completion_tokens?: number | null; p_cost_usd?: number | null; p_model?: string | null; p_source?: string | null }; Returns: undefined };
+      idea_html_by_token: { Args: { p_token: string | null }; Returns: string };
       idea_pass_sweep: { Args: { p_user: string | null }; Returns: undefined };
+      idea_request_quote: { Args: { p_token: string | null }; Returns: Json };
+      idea_submit_answers: { Args: { p_token: string | null; p_questions: JsonInput | null; p_answers: JsonInput | null }; Returns: Json };
       idea_token_charge: { Args: { p_project: string | null; p_amount: number | null; p_tier: string | null; p_edit: boolean | null }; Returns: Json };
       idea_token_status: { Args: { p_project?: string | null }; Returns: Json };
       idea_welcome_tokens: { Args: Record<PropertyKey, never>; Returns: number };

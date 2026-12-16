@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The idea-page listener (migration 0118). Copy to ~/Library/LaunchAgents/ and load:
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.gestaltung.idea-listener.plist
+     It runs from the live site folder, so a deploy updates it. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.gestaltung.idea-listener</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/mohmmad/.local/node/bin/node</string>
+    <string>/Users/mohmmad/Projects/gestaltung-company-webpage/gestaltung-live/scripts/idea-pages/listener.mjs</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/mohmmad/Projects/gestaltung-company-webpage</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key><string>/Users/mohmmad</string>
+    <key>PATH</key><string>/Users/mohmmad/.local/bin:/Users/mohmmad/.local/node/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>StartInterval</key><integer>60</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>/Users/mohmmad/Projects/gestaltung-company-webpage/logs/idea-listener/launchd.out.log</string>
+  <key>StandardErrorPath</key><string>/Users/mohmmad/Projects/gestaltung-company-webpage/logs/idea-listener/launchd.err.log</string>
+</dict>
+</plist>

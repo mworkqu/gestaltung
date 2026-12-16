@@ -19,6 +19,7 @@ import type { Inquiry } from "@/lib/supabase/types";
 
 import { rewardPrint, saveLeadQuote } from "../actions";
 import { ConceptQuoteCards } from "./concept-quote-cards";
+import { IdeaCard } from "./idea-card";
 import { requireSuperAdmin } from "@/lib/auth/guards";
 import { intlTag, asLocale } from "@/lib/locale";
 import { UUID_RE } from "@/lib/uuid";
@@ -142,6 +143,8 @@ export default async function LeadDetailPage({
           </form>
         </section>
       )}
+
+      <IdeaCard leadId={lead.id} locale={locale} supabase={supabase} dateFmt={dateFmt} />
 
       <ConceptQuoteCards lead={lead} locale={locale} supabase={supabase} dateFmt={dateFmt} />
 

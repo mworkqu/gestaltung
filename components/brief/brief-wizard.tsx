@@ -112,7 +112,7 @@ export function BriefWizard({ turnstileEnabled = false }: { turnstileEnabled?: b
   const [busy, setBusy] = useState<"idle" | "uploading" | "sending">("idle");
   const [captcha, setCaptcha] = useState<string | null>(null);
   const [captchaReset, setCaptchaReset] = useState(0);
-  const [done, setDone] = useState<{ name: string; failed: number } | null>(null);
+  const [done, setDone] = useState<{ name: string; failed: number; ideaToken: string | null } | null>(null);
   const [restored, setRestored] = useState(false);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -319,12 +319,14 @@ export function BriefWizard({ turnstileEnabled = false }: { turnstileEnabled?: b
         return;
       }
       if (!res.ok) throw new Error("bad status");
+      const sentLead = (await res.json().catch(() => null)) as { ideaToken?: unknown } | null;
+      const ideaToken = typeof sentLead?.ideaToken === "string" ? sentLead.ideaToken : null;
       track("project_created", { method: "form" });
       track("phone_captured", { where: "order" });
       writeSaved(null);
       setFiles([]);
       wantFocus.current = true;
-      setDone({ name, failed });
+      setDone({ name, failed, ideaToken });
     } catch {
       setError(t("errorSubmit"));
     } finally {
@@ -436,7 +438,7 @@ export function BriefWizard({ turnstileEnabled = false }: { turnstileEnabled?: b
           </div>
 
           {done ? (
-            <BriefDone heading={heading(t("doneTitle"), t("doneBody"))} name={done.name} failed={done.failed} />
+            <BriefDone heading={heading(t("doneTitle"), t("doneBody"))} name={done.name} failed={done.failed} ideaToken={done.ideaToken} />
           ) : (
             <>
               {step === 0 && (
