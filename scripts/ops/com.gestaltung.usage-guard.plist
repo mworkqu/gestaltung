@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Supabase usage guard: daily at 09:15. Copy to ~/Library/LaunchAgents/ and load:
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.gestaltung.usage-guard.plist
+     It runs from the live site folder, so a deploy updates it. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.gestaltung.usage-guard</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/mohmmad/.local/node/bin/node</string>
+    <string>/Users/mohmmad/Projects/gestaltung-company-webpage/gestaltung-live/scripts/ops/supabase-usage-guard.mjs</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/mohmmad/Projects/gestaltung-company-webpage</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key><string>/Users/mohmmad</string>
+    <key>PATH</key><string>/Users/mohmmad/.local/node/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>15</integer></dict>
+  <key>StandardOutPath</key><string>/Users/mohmmad/Projects/gestaltung-company-webpage/logs/usage-guard/launchd.out.log</string>
+  <key>StandardErrorPath</key><string>/Users/mohmmad/Projects/gestaltung-company-webpage/logs/usage-guard/launchd.err.log</string>
+</dict>
+</plist>
