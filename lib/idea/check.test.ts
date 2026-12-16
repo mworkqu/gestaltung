@@ -68,4 +68,9 @@ describe("extractJson", () => {
   it("returns null for no JSON", () => {
     expect(extractJson("nothing")).toBeNull();
   });
+
+  it("allows the Google Fonts preconnect links (bare origins, no trailing slash)", () => {
+    const head = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>';
+    expect(checkIdeaHtml(validPage({ head }))).toEqual([]);
+  });
 });

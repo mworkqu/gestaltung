@@ -162,9 +162,9 @@ function safetyProblems(html: string): string[] {
   const urls = new Set([...html.matchAll(/(?:https?:)?\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}[^\s"'<>)\\`]*/g)].map((m) => m[0]));
   for (const u of urls) {
     const full = u.startsWith("//") ? `https:${u}` : u;
-    if (!ALLOWED_URL_PREFIXES.some((p) => full.startsWith(p))) problems.push(`Link or address not allowed: ${u.slice(0, 120)}`);
+    if (!ALLOWED_URL_PREFIXES.some((p) => full.startsWith(p) || `${full}/` === p)) problems.push(`Link or address not allowed: ${u.slice(0, 120)}`);
   }
-  if (/\bhref\s*=\s*["']\s*(?:javascript|data|mailto|tel|https?):/i.test(html.replace(/<link\b[^>]*fonts\.googleapis\.com[^>]*>/gi, ""))) {
+  if (/\bhref\s*=\s*["']\s*(?:javascript|data|mailto|tel|https?):/i.test(html.replace(/<link\b[^>]*>/gi, ""))) {
     problems.push("Remove links that leave the page: the website adds the reply buttons around it.");
   }
   return problems;
