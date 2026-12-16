@@ -24,7 +24,7 @@
 
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 
 const BASE = process.env.IDEA_BASE || join(homedir(), "Projects/gestaltung-company-webpage");
@@ -104,7 +104,8 @@ function runClaude(job) {
     const env = {
       HOME: homedir(),
       PATH: `${join(homedir(), ".local/bin")}:${join(homedir(), ".local/node/bin")}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin`,
-      USER: process.env.USER || "",
+      // The login is read from the keychain by user name; launchd may not set USER.
+      USER: process.env.USER || userInfo().username,
       LANG: "en_US.UTF-8",
       TMPDIR: tmpdir(),
       CLAUDE_CODE_MAX_OUTPUT_TOKENS: "64000",
