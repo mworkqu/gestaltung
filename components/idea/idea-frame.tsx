@@ -16,7 +16,16 @@ export function IdeaFrame({ src, title }: { src: string; title: string }) {
       if (Number.isFinite(h) && h > 200 && h < 40000) setHeight(Math.ceil(h));
     }
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    // The frame may have reported before this listener existed: ask again
+    // (the frame's own origin is opaque, hence "*"; only a height comes back).
+    const ask = () => ref.current?.contentWindow?.postMessage({ ideaHeightAsk: true }, "*");
+    ask();
+    const frame = ref.current;
+    frame?.addEventListener("load", ask);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      frame?.removeEventListener("load", ask);
+    };
   }, []);
   return (
     <iframe

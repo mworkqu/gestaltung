@@ -139,6 +139,7 @@ function shapeProblems(html: string): string[] {
   if (!/<canvas\b|WebGLRenderer/.test(html)) problems.push("There is no interactive 3D model (no WebGLRenderer).");
   if (!html.includes(THREE_BASE)) problems.push(`three.js must be loaded from ${THREE_BASE} (pinned version).`);
   if (!/[\u0600-\u06FF]/.test(html)) problems.push("There is no Arabic text: the page must be English and Arabic.");
+  if (/OrbitControls/.test(html) && !/enableZoom\s*=\s*false/.test(html)) problems.push("Set controls.enableZoom = false and use + / − buttons: the wheel must scroll the page.");
   if (!/\brtl\b/.test(html)) problems.push("Arabic must switch the page to right-to-left (dir=\"rtl\").");
   for (const id of REQUIRED_IDS) {
     if (!new RegExp(`\\bid\\s*=\\s*["']${id}["']`).test(html)) problems.push(`The section with id="${id}" is missing.`);

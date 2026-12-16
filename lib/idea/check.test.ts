@@ -73,4 +73,11 @@ describe("extractJson", () => {
     const head = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>';
     expect(checkIdeaHtml(validPage({ head }))).toEqual([]);
   });
+
+  it("requires the wheel to stay with the page when OrbitControls is used", () => {
+    const trapped = validPage({ extraScript: "const c = new OrbitControls(camera, el);" });
+    expect(checkIdeaHtml(trapped).join(" ")).toContain("enableZoom");
+    const ok = validPage({ extraScript: "const c = new OrbitControls(camera, el); c.enableZoom = false;" });
+    expect(checkIdeaHtml(ok)).toEqual([]);
+  });
 });

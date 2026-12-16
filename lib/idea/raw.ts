@@ -22,7 +22,7 @@ export const IDEA_CSP = [
 ].join("; ");
 
 /** Tells the parent page how tall the content is, so the frame shows it whole without a second scrollbar. */
-export const HEIGHT_SCRIPT = `<script>(function(){var last=0;function send(){var h=Math.ceil(document.documentElement.scrollHeight);if(Math.abs(h-last)>2){last=h;parent.postMessage({ideaHeight:h},"*");}}window.addEventListener("load",send);new ResizeObserver(send).observe(document.documentElement);setInterval(send,1500);})();</script>`;
+export const HEIGHT_SCRIPT = `<script>(function(){if(parent===window)return;var last=0;document.documentElement.style.overflowY="hidden";function send(force){var h=Math.ceil(document.documentElement.scrollHeight);if(force===true||Math.abs(h-last)>2){last=h;parent.postMessage({ideaHeight:h},"*");}}window.addEventListener("message",function(e){if(e.source===parent&&e.data&&e.data.ideaHeightAsk)send(true);});window.addEventListener("load",function(){send(true);});new ResizeObserver(send).observe(document.documentElement);setInterval(send,1500);})();</script>`;
 
 /** The stored page with the height reporter added just before </body> (or at the end). */
 export function withHeightReporter(html: string): string {
