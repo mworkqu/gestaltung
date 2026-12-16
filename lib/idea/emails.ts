@@ -79,7 +79,9 @@ export type OwnerIdeaEvent =
   | { kind: "held"; reason: string }
   | { kind: "failed"; reason: string }
   | { kind: "quote" }
-  | { kind: "limit"; limit: number };
+  | { kind: "limit"; limit: number }
+  | { kind: "payment"; ref: string; amount: number }
+  | { kind: "pack"; lines: string[] };
 
 /** The owner's short note about one idea page. */
 export function ownerIdeaEmail(i: { event: OwnerIdeaEvent; name: string; title: string; pageUrl: string | null; leadId: string | null; siteUrl?: string }): Mail {
@@ -112,12 +114,22 @@ export function ownerIdeaEmail(i: { event: OwnerIdeaEvent; name: string; title: 
       title: "Daily limit reached",
       body: `${e.kind === "limit" ? e.limit : ""} idea pages were built in the last 24 hours. New ones wait until the count drops, or raise IDEA_DAILY_LIMIT.`,
     },
+    payment: {
+      subject: `Fawran payment to check: ${e.kind === "payment" ? e.ref : ""} (${who})`,
+      title: "A client says they paid for a fast concept page",
+      body: e.kind === "payment" ? `Check your Fawran account for ${e.amount} QAR with the reference ${e.ref}. When it is there, press "Payment received" on the lead: the page is built at once. Until then it waits as a free page.` : "",
+    },
+    pack: {
+      subject: `Quote pack: ${who}`,
+      title: "Quote pack (internal)",
+      body: "For you only: the client never sees this. Full detail on the lead.",
+    },
   };
   const c = copy[e.kind];
   const { html, text } = renderOwnerEmail({
     title: c.title,
     preheader: c.subject,
-    paragraphs: [c.body],
+    paragraphs: [c.body, ...(e.kind === "pack" ? e.lines : [])],
     facts: [{ label: "Client", value: who }],
     buttons: [
       ...(i.pageUrl ? [{ label: "Open idea page", url: i.pageUrl }] : []),

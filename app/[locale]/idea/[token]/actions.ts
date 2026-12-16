@@ -5,7 +5,7 @@
 // answers once; "Ask for a quote" emails the owner once.
 
 import { cleanAnswers, DEFAULT_QUESTIONS } from "@/lib/idea/questions";
-import { ideaByToken, requestIdeaQuote, submitIdeaAnswers } from "@/lib/idea/server";
+import { claimIdeaPayment, ideaByToken, requestIdeaQuote, submitIdeaAnswers } from "@/lib/idea/server";
 import { TOKEN_RE } from "@/lib/idea/token";
 import { ideaView } from "@/lib/idea/view";
 
@@ -28,4 +28,10 @@ export async function sendIdeaAnswers(token: string, answers: unknown): Promise<
 export async function askIdeaQuote(token: string): Promise<boolean> {
   if (typeof token !== "string" || !TOKEN_RE.test(token)) return false;
   return requestIdeaQuote(token);
+}
+
+/** "I have sent 10 QAR": marks the claim once and asks the owner to check Fawran (0119). */
+export async function claimFastLane(token: string): Promise<boolean> {
+  if (typeof token !== "string" || !TOKEN_RE.test(token)) return false;
+  return claimIdeaPayment(token);
 }

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 
-import { leadIdeaAction } from "./actions";
+import { ideaPaymentSwitch, leadIdeaAction } from "./actions";
 
 const btn = "inline-flex min-h-11 items-center rounded-full px-5 text-sm font-semibold";
 const primary = `${btn} bg-cobalt text-white hover:bg-cobalt-hover`;
@@ -17,10 +17,18 @@ export function IdeaButtons(p: {
   canOff: boolean;
   canOn: boolean;
   canRegenerate: boolean;
+  canMarkPaid: boolean;
+  payRef: string | null;
+  paymentOn: boolean;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const run = (action: "send" | "regenerate" | "off" | "on", confirmText?: string) => {
+  const flip = () =>
+    start(async () => {
+      const r = await ideaPaymentSwitch({ locale: p.locale, leadId: p.leadId, enabled: !p.paymentOn });
+      setMsg(r.message ?? (r.ok ? "Done." : "Failed."));
+    });
+  const run = (action: "send" | "regenerate" | "off" | "on" | "paid", confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
     start(async () => {
       const r = await leadIdeaAction({ leadId: p.leadId, locale: p.locale, action });
@@ -38,6 +46,11 @@ export function IdeaButtons(p: {
         {p.url && (
           <button type="button" className={secondary} onClick={() => navigator.clipboard?.writeText(p.url!).then(() => setMsg("Client link copied."), () => setMsg(p.url))}>
             Copy client link
+          </button>
+        )}
+        {p.canMarkPaid && (
+          <button type="button" disabled={pending} className={primary} onClick={() => run("paid", `Did 10 QAR with reference ${p.payRef ?? ""} arrive in Fawran? The page will be built at once.`)}>
+            Payment received
           </button>
         )}
         {p.canSend && (
@@ -61,6 +74,10 @@ export function IdeaButtons(p: {
           </button>
         )}
       </div>
+      <label className="flex min-h-11 items-center gap-3 text-sm text-heading">
+        <input type="checkbox" className="h-5 w-5" checked={p.paymentOn} disabled={pending} onChange={flip} />
+        Charge 10 QAR for an immediate page (free pages wait 24 hours). Turn off for events: every page is built at once. Applies to all leads.
+      </label>
       {msg && (
         <p role="status" className="text-sm text-heading">
           {msg}

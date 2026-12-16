@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { setRequestLocale } from "next-intl/server";
 
 import { IDEA_COPY } from "@/components/idea/idea-copy";
+import { IdeaFastLane } from "@/components/idea/idea-fast-lane";
 import { IdeaFrame } from "@/components/idea/idea-frame";
 import { IdeaQuestions } from "@/components/idea/idea-questions";
 import { IdeaQuoteButton } from "@/components/idea/idea-quote-button";
@@ -10,13 +11,15 @@ import { IdeaRefresh } from "@/components/idea/idea-refresh";
 import { getContactPhone } from "@/lib/contact-phone-server";
 import { whatsappLink } from "@/lib/contact-phone";
 import { OWNER_EMAIL } from "@/lib/email";
-import { ideaByToken } from "@/lib/idea/server";
+import { getFawranDetails } from "@/lib/cad-champions/payments/fawran";
+import { freeReadyAt } from "@/lib/idea/queue";
+import { ideaByToken, ideaPaymentOn } from "@/lib/idea/server";
 import { TOKEN_RE } from "@/lib/idea/token";
 import { ideaView } from "@/lib/idea/view";
 import { asLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 
-import { askIdeaQuote, sendIdeaAnswers } from "./actions";
+import { askIdeaQuote, claimFastLane, sendIdeaAnswers } from "./actions";
 
 // The client's own project page (migration 0118): a private link from the
 // brief's thank-you screen and email, never indexed. The token is the
@@ -41,6 +44,34 @@ function Steps({ labels, current }: { labels: readonly string[]; current: number
         </li>
       ))}
     </ol>
+  );
+}
+
+/** "Preparing": with the payment switch on and no payment yet, the free date and the 10 QAR choice (0119). */
+async function Preparing({ token, locale, idea }: { token: string; locale: "en" | "ar"; idea: NonNullable<Awaited<ReturnType<typeof ideaByToken>>> }) {
+  const c = IDEA_COPY[locale];
+  const free = freeReadyAt(idea.answeredAt);
+  const waiting = idea.status === "answers_in" && !idea.paid && !!idea.payRef && !!free && free.getTime() > Date.now() && (await ideaPaymentOn());
+  if (!waiting) {
+    return (
+      <section className="g-card flex flex-col gap-3 p-6" role="status">
+        <IdeaRefresh everyS={20} />
+        <h1 className="g-h2">{c.preparingTitle}</h1>
+        <p className="text-steel">{c.preparingBody}</p>
+      </section>
+    );
+  }
+  const when = free.toLocaleString(locale === "ar" ? "ar-QA" : "en-GB", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "Asia/Qatar" });
+  const fawran = getFawranDetails();
+  return (
+    <>
+      <section className="g-card flex flex-col gap-3 p-6" role="status">
+        <IdeaRefresh everyS={60} />
+        <h1 className="g-h2">{c.waitTitle(when)}</h1>
+        <p className="text-steel">{c.waitBody}</p>
+      </section>
+      <IdeaFastLane token={token} locale={locale} alias={fawran.alias} mobile={fawran.mobile} payRef={idea.payRef ?? ""} claimed={idea.payClaimed} action={claimFastLane} />
+    </>
   );
 }
 
@@ -80,13 +111,7 @@ export default async function IdeaPage({ params }: { params: Promise<{ locale: s
         </>
       )}
 
-      {view.screen === "preparing" && (
-        <section className="g-card flex flex-col gap-3 p-6" role="status">
-          <IdeaRefresh everyS={20} />
-          <h1 className="g-h2">{c.preparingTitle}</h1>
-          <p className="text-steel">{c.preparingBody}</p>
-        </section>
-      )}
+      {view.screen === "preparing" && <Preparing token={token} locale={locale} idea={idea} />}
 
       {view.screen === "failed" && (
         <section className="g-card flex flex-col gap-4 p-6">

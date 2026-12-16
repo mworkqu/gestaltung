@@ -6,8 +6,11 @@
 // is kept on the server.
 //
 //   questions job:  questions (Opus) -> save questions        (never fails: falls back to the standard set)
-//   concept job:    plan (Opus) -> page (Sonnet) -> code check -> review (Opus) -> publish
-//                   a failed check or review sends the page to fix (Sonnet), at most MAX_FIXES times
+//   concept job:    plan (Opus) -> page (Sonnet) -> code check -> review (Opus) -> publish -> pack (Opus)
+//                   a failed check or review sends the page to fix (Sonnet), at most MAX_FIXES times;
+//                   each review sees the notes of the earlier ones, so it does not undo its own advice.
+//                   A step that fails twice (time limit, usage limit) goes back to the queue (requeue).
+//   pack:           the owner's internal quote sheet, after the client already has the page.
 
 import { checkIdeaHtml, extractHtml, extractJson } from "./check";
 import { DEFAULT_QUESTIONS, parseQuestions, type IdeaQuestion } from "./questions";
@@ -15,8 +18,8 @@ import type { IdeaStep } from "./generator";
 
 export const MAX_FIXES = 2;
 
-/** `polished`: the one extra fix round a passed review with notes gets has run. */
-export type StepCtx = { round: number; fixes: number; plan?: unknown; html?: string; polished?: boolean };
+/** `notes`: what earlier reviews asked for (already done), so a later review does not reverse it. */
+export type StepCtx = { round: number; fixes: number; plan?: unknown; html?: string; notes?: string[] };
 
 export type Plan = {
   title: { en: string; ar: string };
@@ -27,7 +30,9 @@ export type StepOutcome =
   | { action: "run"; step: IdeaStep; ctx: StepCtx; problems?: string[] }
   | { action: "save_questions"; questions: IdeaQuestion[]; fallback: boolean }
   | { action: "publish"; html: string; plan: Plan; held: string | null }
-  | { action: "fail"; reason: string };
+  | { action: "fail"; reason: string }
+  | { action: "requeue"; reason: string }
+  | { action: "save_pack"; pack: Record<string, unknown> | null };
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -64,9 +69,15 @@ export function nextAfter(step: IdeaStep, reply: string | null, ctx: StepCtx, er
     return { action: "save_questions", questions: DEFAULT_QUESTIONS, fallback: true };
   }
 
+  if (step === "pack") {
+    const pack = reply ? extractJson(reply) : null;
+    return { action: "save_pack", pack: pack && typeof pack === "object" && !Array.isArray(pack) ? (pack as Record<string, unknown>) : null };
+  }
+
   if (error || reply === null) {
-    if (ctx.round < MAX_FIXES) return { action: "run", step, ctx: { ...ctx, round: ctx.round + 1 } };
-    return { action: "fail", reason: `Claude step "${step}" failed: ${(error ?? "no reply").slice(0, 300)}` };
+    // One quick retry; then the page waits in the queue (a usage limit or a slow hour passes).
+    if (ctx.round < 1) return { action: "run", step, ctx: { ...ctx, round: ctx.round + 1 } };
+    return { action: "requeue", reason: `Claude step "${step}" failed: ${(error ?? "no reply").slice(0, 300)}` };
   }
 
   if (step === "plan") {
@@ -78,7 +89,11 @@ export function nextAfter(step: IdeaStep, reply: string | null, ctx: StepCtx, er
 
   if (step === "page" || step === "fix") return afterPage(reply, ctx);
 
-  // review
+  return afterReview(reply, ctx);
+}
+
+/** After a review: publish, or fix with the notes remembered for the next review. */
+function afterReview(reply: string, ctx: StepCtx): StepOutcome {
   const plan = readPlan(ctx.plan);
   if (!plan || !ctx.html) return { action: "fail", reason: "Review step without a page." };
   const verdict = extractJson(reply) as { pass?: unknown; problems?: unknown } | null;
@@ -87,11 +102,8 @@ export function nextAfter(step: IdeaStep, reply: string | null, ctx: StepCtx, er
     : [];
   // An unreadable verdict counts as a pass: the code check already passed.
   if (!verdict) return { action: "publish", html: ctx.html, plan, held: null };
-  if (verdict.pass !== false) {
-    // A pass with notes gets one polish round (then it is reviewed again).
-    if (problems.length && !ctx.polished) return { action: "run", step: "fix", ctx: { ...ctx, polished: true }, problems };
-    return { action: "publish", html: ctx.html, plan, held: null };
-  }
-  if (ctx.fixes < MAX_FIXES) return { action: "run", step: "fix", ctx: { ...ctx, fixes: ctx.fixes + 1 }, problems };
+  if (verdict.pass !== false) return { action: "publish", html: ctx.html, plan, held: null };
+  const notes = [...(ctx.notes ?? []), ...problems].slice(-24);
+  if (ctx.fixes < MAX_FIXES) return { action: "run", step: "fix", ctx: { ...ctx, fixes: ctx.fixes + 1, notes }, problems };
   return { action: "publish", html: ctx.html, plan, held: `Review: ${problems.join(" | ").slice(0, 1500) || "not passed"}` };
 }

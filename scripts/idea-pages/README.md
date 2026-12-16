@@ -19,12 +19,30 @@ listener only runs Claude: `scripts/idea-pages/listener.mjs`, every 60 seconds
 from launchd. Claude runs with **no tools, no MCP servers and no settings**, in
 an empty temporary folder, with a minimal environment: it only returns text.
 
+## Queues, photos, the fast lane and the quote pack (migration 0119)
+
+- Two lanes in each run: questions (checked every 10 s while pages build, so a
+  new client never waits) and `IDEA_CONCEPT_SLOTS` (default 2) pages at once.
+- The brief's photos (JPEG, PNG, WebP, GIF, HEIC; not PDFs) go to the
+  questions, plan and page steps as images; `sips` shrinks them to 1568 px.
+  They are deleted from the Mac when the job ends.
+- A failed step retries once, then the page waits 15 minutes in the queue
+  (`retry_at`); after 3 attempts it fails and the owner is emailed.
+- Fast lane: Dashboard → any lead's Idea page → "Charge 10 QAR for an immediate
+  page". On: free pages wait 24 hours after the answers; the client may send
+  10 QAR by Fawran with the page's reference (ID-XXXXXX) and press "I have sent
+  10 QAR"; you get an email, check Fawran, press "Payment received", and the
+  page is built at once. Off (events): every page is built at once.
+- Quote pack: after a page is published, Opus writes an internal sheet (store
+  parts by sku priced from the store, buy-elsewhere, made parts, hours, risks,
+  WhatsApp questions). It shows on the lead and is emailed to the owner only.
+
 ## Switches (in `.env.local` of the live site)
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `IDEA_AUTO_SEND` | `true` | `false`: pages are built but wait for "Send to client" on the lead |
-| `IDEA_DAILY_LIMIT` | `20` | concept pages per 24 hours; above it they wait and the owner gets one email |
+| `IDEA_DAILY_LIMIT` | `20` | free concept pages per 24 hours (paid ones always run); above it they wait and the owner gets one email |
 
 Spam rule: 3 or more briefs from the same phone or email in 24 hours get no page.
 

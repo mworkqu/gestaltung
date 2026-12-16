@@ -6,8 +6,11 @@
 // /api/cron/idea-pages, Bearer CRON_SECRET), pipe the job's prompt to
 // `claude -p` with NO tools, NO MCP servers and NO settings, post the reply
 // back (POST), and repeat with the next step the site hands back, until the
-// job is done. At most 2 jobs per run; a lock directory stops two runs
-// overlapping. Prompts, checks, storage and emails all live in the site
+// job is done. Two lanes run side by side: questions (checked every 10 s while
+// the run lasts, so a new client never waits behind a page being built) and
+// IDEA_CONCEPT_SLOTS concept builds at once. A lock directory (kept fresh while
+// the run lasts) stops two runs overlapping. The brief's photos are fetched
+// once per job, shrunk with macOS `sips` and sent to Claude as images. Prompts, checks, storage and emails all live in the site
 // (lib/idea/*). Claude never sees a secret: it runs in an empty folder with a
 // minimal environment, and CRON_SECRET is read from .env.local by this script
 // only.
@@ -20,10 +23,10 @@
 //   IDEA_ENV_FILE  $IDEA_BASE/gestaltung-live/.env.local   (CRON_SECRET)
 //   IDEA_SITE_URL  http://127.0.0.1:3000
 //   IDEA_CLAUDE    claude (path to the CLI)
-//   IDEA_MAX_JOBS  2
+//   IDEA_CONCEPT_SLOTS  2   (concept pages built at the same time)
 
-import { spawn } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 
@@ -31,13 +34,15 @@ const BASE = process.env.IDEA_BASE || join(homedir(), "Projects/gestaltung-compa
 const ENV_FILE = process.env.IDEA_ENV_FILE || join(BASE, "gestaltung-live/.env.local");
 const SITE = (process.env.IDEA_SITE_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
 const CLAUDE = process.env.IDEA_CLAUDE || "claude";
-const MAX_JOBS = Number(process.env.IDEA_MAX_JOBS || 2);
+const CONCEPT_SLOTS = Math.max(1, Math.min(4, Number(process.env.IDEA_CONCEPT_SLOTS || 2)));
+const MAX_CONCEPTS_PER_SLOT = 4;
+const QUESTION_POLL_MS = 10_000;
 const LOG_DIR = join(BASE, "logs/idea-listener");
 const WORK_DIR = join(BASE, "idea-pages/work");
 const LOCK = join(BASE, "idea-pages/listener.lock");
 
 /** Per-step time limits. A concept's steps together stay well under 30 minutes. */
-const STEP_TIMEOUT_MS = { questions: 4, plan: 8, page: 15, fix: 15, review: 8 };
+const STEP_TIMEOUT_MS = { questions: 4, plan: 8, page: 18, fix: 15, review: 8, pack: 8 };
 const MAX_STEPS_PER_JOB = 12;
 
 mkdirSync(LOG_DIR, { recursive: true });
@@ -75,8 +80,8 @@ function takeLock() {
   }
 }
 
-async function api(method, body) {
-  const res = await fetch(`${SITE}/api/cron/idea-pages`, {
+async function api(method, body, query = "") {
+  const res = await fetch(`${SITE}/api/cron/idea-pages${query}`, {
     method,
     headers: { Authorization: `Bearer ${SECRET}`, "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
@@ -86,8 +91,48 @@ async function api(method, body) {
   return res.json();
 }
 
-/** One Claude call with no tools: the prompt goes in on stdin, the reply text comes back. */
-function runClaude(job) {
+/**
+ * The job's images as base64 JPEGs, fetched once per job and kept in its work
+ * folder. `sips` (macOS) turns any photo (HEIC too) into a JPEG of at most
+ * 1568 px, the size Claude reads best. A file that fails is left out.
+ */
+async function jobImages(job, dir) {
+  const out = [];
+  for (let n = 0; n < (job.images || 0); n++) {
+    const jpg = join(dir, `img-${n}.jpg`);
+    try {
+      if (!existsSync(jpg)) {
+        const res = await fetch(`${SITE}/api/cron/idea-pages?image=${job.id}&n=${n}`, { headers: { Authorization: `Bearer ${SECRET}` }, signal: AbortSignal.timeout(120_000) });
+        if (!res.ok) throw new Error(`image ${n}: ${res.status}`);
+        const raw = join(dir, `img-${n}.src`);
+        writeFileSync(raw, Buffer.from(await res.arrayBuffer()));
+        execFileSync("/usr/bin/sips", ["-s", "format", "jpeg", "-s", "formatOptions", "80", "-Z", "1568", raw, "--out", jpg], { stdio: "ignore", timeout: 60_000 });
+        rmSync(raw, { force: true });
+      }
+      out.push(readFileSync(jpg).toString("base64"));
+    } catch (e) {
+      log(`job=${job.id} image ${n} skipped: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return out;
+}
+
+/** The final "result" line of a stream-json run. */
+function lastResult(out) {
+  const lines = out.trim().split("\n").reverse();
+  for (const l of lines) {
+    try {
+      const r = JSON.parse(l);
+      if (r.type === "result") return r;
+    } catch {
+      /* not a JSON line */
+    }
+  }
+  return null;
+}
+
+/** One Claude call with no tools: the prompt (and any images) go in on stdin, the reply text comes back. */
+function runClaude(job, images = []) {
   return new Promise((resolve) => {
     const cwd = mkdtempSync(join(tmpdir(), "idea-"));
     const args = [
@@ -96,9 +141,10 @@ function runClaude(job) {
       "--tools", "",
       "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
       "--setting-sources", "",
-      "--output-format", "json",
       "--no-session-persistence",
       "--system-prompt", job.system,
+      // Images need the streaming input, which needs streaming output.
+      ...(images.length ? ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]),
     ];
     // A minimal environment: nothing from .env.local ever reaches Claude.
     const env = {
@@ -126,14 +172,17 @@ function runClaude(job) {
       rmSync(cwd, { recursive: true, force: true });
       if (signal) return resolve({ reply: null, error: `timed out (${signal})` });
       try {
-        const r = JSON.parse(out);
+        const r = images.length ? lastResult(out) : JSON.parse(out);
+        if (!r) throw new Error("no result line");
         if (r.is_error) return resolve({ reply: null, error: String(r.result || r.subtype || "claude error").slice(0, 400), cost: r.total_cost_usd });
         return resolve({ reply: String(r.result ?? ""), error: null, cost: r.total_cost_usd });
       } catch {
         return resolve({ reply: null, error: `exit ${code}: ${(err || out).slice(0, 400)}` });
       }
     });
-    child.stdin.end(job.prompt);
+    if (!images.length) return child.stdin.end(job.prompt);
+    const content = [...images.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } })), { type: "text", text: job.prompt }];
+    child.stdin.end(`${JSON.stringify({ type: "user", message: { role: "user", content } })}\n`);
   });
 }
 
@@ -143,33 +192,76 @@ async function runJob(first) {
   mkdirSync(dir, { recursive: true });
   for (let n = 0; job && n < MAX_STEPS_PER_JOB; n++) {
     const t0 = Date.now();
-    const r = await runClaude(job);
+    const images = job.images ? await jobImages(job, dir) : [];
+    const r = await runClaude(job, images);
     const secs = Math.round((Date.now() - t0) / 1000);
-    log(`job=${job.id} step=${job.step} model=${job.model} ${secs}s ${r.error ? `error="${r.error}"` : `ok chars=${r.reply.length}`}${r.cost ? ` cost=${r.cost}` : ""}`);
+    log(`job=${job.id} step=${job.step} model=${job.model}${images.length ? ` images=${images.length}` : ""} ${secs}s ${r.error ? `error="${r.error}"` : `ok chars=${r.reply.length}`}${r.cost ? ` cost=${r.cost}` : ""}`);
     if (r.reply) writeFileSync(join(dir, `${String(n).padStart(2, "0")}-${job.step}.txt`), r.reply);
     const res = await api("POST", { id: job.id, step: job.step, ctx: job.ctx, reply: r.reply, error: r.error });
     log(`job=${job.id} -> ${res.status}${res.next ? ` next=${res.next.step}` : ""}`);
     job = res.next;
   }
+  // The client's photos are not kept on the Mac once the job is done.
+  for (let n = 0; n < 5; n++) rmSync(join(dir, `img-${n}.jpg`), { force: true });
+}
+
+/** Concept lane: build pages one after another until none are waiting (or the slot's cap). */
+async function conceptSlot(slot, state) {
+  for (let n = 0; n < MAX_CONCEPTS_PER_SLOT; n++) {
+    const { job } = await api("GET", null, "?kind=concept");
+    if (!job) break;
+    log(`job=${job.id} claimed kind=concept slot=${slot}`);
+    await runJob(job);
+  }
+  state.busy -= 1;
+}
+
+/** Questions lane: answer new briefs at once, and keep looking while concepts are building. */
+async function questionLane(state) {
+  for (;;) {
+    let job = null;
+    try {
+      ({ job } = await api("GET", null, "?kind=questions"));
+    } catch (e) {
+      log("ERROR questions", e instanceof Error ? e.message : String(e));
+    }
+    if (job) {
+      log(`job=${job.id} claimed kind=questions`);
+      await runJob(job);
+      continue;
+    }
+    if (state.busy <= 0) return;
+    await new Promise((r) => setTimeout(r, QUESTION_POLL_MS));
+  }
 }
 
 async function main() {
   if (!takeLock()) return;
+  // Keep the lock fresh while this run lasts, so a long run is never taken for a dead one.
+  const beat = setInterval(() => {
+    try {
+      utimesSync(LOCK, new Date(), new Date());
+    } catch {
+      /* lock gone */
+    }
+  }, 60_000);
   try {
     SECRET = readSecret();
     if (!SECRET) {
       log("ERROR CRON_SECRET missing from", ENV_FILE);
       return;
     }
-    for (let i = 0; i < MAX_JOBS; i++) {
-      const { job } = await api("GET");
-      if (!job) break;
-      log(`job=${job.id} claimed kind=${job.kind}`);
-      await runJob(job);
-    }
+    const state = { busy: CONCEPT_SLOTS };
+    const lanes = [questionLane(state)];
+    for (let i = 0; i < CONCEPT_SLOTS; i++) lanes.push(conceptSlot(i + 1, state).catch((e) => {
+      state.busy -= 1;
+      log("ERROR slot", e instanceof Error ? e.message : String(e));
+    }));
+    await Promise.all(lanes);
   } catch (e) {
     log("ERROR", e instanceof Error ? e.message : String(e));
   } finally {
+    clearInterval(beat);
     rmSync(LOCK, { recursive: true, force: true });
   }
 }

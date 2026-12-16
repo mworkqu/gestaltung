@@ -3534,6 +3534,12 @@ export type Database = {
           quote_requested_at: string | null;
           created_at: string;
           updated_at: string;
+          pay_ref: string;
+          pay_claimed_at: string | null;
+          paid_at: string | null;
+          retry_at: string | null;
+          pack: Json | null;
+          pack_at: string | null;
         };
         Insert: {
           id?: string;
@@ -3559,6 +3565,12 @@ export type Database = {
           quote_requested_at?: string | null;
           created_at?: string;
           updated_at?: string;
+          pay_ref?: string;
+          pay_claimed_at?: string | null;
+          paid_at?: string | null;
+          retry_at?: string | null;
+          pack?: JsonInput | null;
+          pack_at?: string | null;
         };
         Update: {
           id?: string;
@@ -3584,6 +3596,12 @@ export type Database = {
           quote_requested_at?: string | null;
           created_at?: string;
           updated_at?: string;
+          pay_ref?: string;
+          pay_claimed_at?: string | null;
+          paid_at?: string | null;
+          retry_at?: string | null;
+          pack?: JsonInput | null;
+          pack_at?: string | null;
         };
         Relationships: [
           {
@@ -6055,6 +6073,7 @@ export type Database = {
       idea_by_token: { Args: { p_token: string | null }; Returns: Json };
       idea_charge_claim: { Args: { p_project: string | null; p_kind: string | null; p_from_tier: string | null; p_to_tier: string | null; p_estimated: number | null; p_idea_key?: string | null; p_stage?: string | null }; Returns: string };
       idea_charge_fill: { Args: { p_id: string | null; p_charged: number | null; p_prompt_tokens?: number | null; p_completion_tokens?: number | null; p_cost_usd?: number | null; p_model?: string | null; p_source?: string | null }; Returns: undefined };
+      idea_claim_payment: { Args: { p_token: string | null }; Returns: Json };
       idea_html_by_token: { Args: { p_token: string | null }; Returns: string };
       idea_pass_sweep: { Args: { p_user: string | null }; Returns: undefined };
       idea_request_quote: { Args: { p_token: string | null }; Returns: Json };

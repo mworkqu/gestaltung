@@ -13,7 +13,7 @@ export const MIN_BYTES = 20 * 1024;
 export const MAX_BYTES = 3 * 1024 * 1024;
 
 /** Sections the page must have, by id (lib/idea/generator.ts tells Claude). */
-export const REQUIRED_IDS = ["idea", "model", "built", "dimensions", "flow", "parts", "plan", "questions"] as const;
+export const REQUIRED_IDS = ["idea", "model", "inuse", "built", "dimensions", "flow", "parts", "plan", "questions"] as const;
 
 /** Case-insensitive, matched on whole words (English) or anywhere (Arabic). */
 const BANNED_WORDS = [
@@ -139,7 +139,9 @@ function shapeProblems(html: string): string[] {
   if (!/<canvas\b|WebGLRenderer/.test(html)) problems.push("There is no interactive 3D model (no WebGLRenderer).");
   if (!html.includes(THREE_BASE)) problems.push(`three.js must be loaded from ${THREE_BASE} (pinned version).`);
   if (!/[\u0600-\u06FF]/.test(html)) problems.push("There is no Arabic text: the page must be English and Arabic.");
-  if (/OrbitControls/.test(html) && !/enableZoom\s*=\s*false/.test(html)) problems.push("Set controls.enableZoom = false and use + / − buttons: the wheel must scroll the page.");
+  const orbits = (html.match(/new\s+OrbitControls\b/g) ?? []).length;
+  const noZoom = (html.match(/enableZoom\s*=\s*false/g) ?? []).length;
+  if ((orbits || /OrbitControls/.test(html)) && noZoom < Math.max(orbits, 1)) problems.push("Set enableZoom = false on every OrbitControls (both viewers) and use + / − buttons: the wheel must scroll the page.");
   if (!/\brtl\b/.test(html)) problems.push("Arabic must switch the page to right-to-left (dir=\"rtl\").");
   for (const id of REQUIRED_IDS) {
     if (!new RegExp(`\\bid\\s*=\\s*["']${id}["']`).test(html)) problems.push(`The section with id="${id}" is missing.`);

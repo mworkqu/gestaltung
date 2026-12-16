@@ -9,7 +9,7 @@
 import { revalidatePath } from "next/cache";
 
 import { getSessionContextCached } from "@/lib/auth/guards";
-import { ideaAdminAction } from "@/lib/idea/server";
+import { ideaAdminAction, setIdeaPayment } from "@/lib/idea/server";
 import { conceptFormSchema, conceptFromForm, type ConceptFormField } from "@/lib/concept/form";
 import { publishProblems, type PublishProblem } from "@/lib/concept/schema";
 import { asLocale } from "@/lib/locale";
@@ -179,10 +179,18 @@ export async function sendLeadQuote(input: QuoteInput): Promise<SendQuoteResult>
  * The idea page's buttons (migration 0118): send to client, regenerate, turn
  * off / on. super_admin only; the writes use the service role in lib/idea/server.ts.
  */
-export async function leadIdeaAction(input: { leadId: string; locale: string; action: "send" | "regenerate" | "off" | "on" }): Promise<{ ok: boolean; message?: string }> {
+export async function leadIdeaAction(input: { leadId: string; locale: string; action: "send" | "regenerate" | "off" | "on" | "paid" }): Promise<{ ok: boolean; message?: string }> {
   if (!(await isAdmin())) return { ok: false, message: "Not allowed." };
-  if (!UUID_RE.test(input.leadId) || !["send", "regenerate", "off", "on"].includes(input.action)) return { ok: false, message: "Invalid." };
+  if (!UUID_RE.test(input.leadId) || !["send", "regenerate", "off", "on", "paid"].includes(input.action)) return { ok: false, message: "Invalid." };
   const r = await ideaAdminAction(input.leadId, input.action);
   refresh(input.locale, input.leadId);
   return r;
+}
+
+/** The 10 QAR fast-lane switch (0119): on = free pages wait 24 hours; off (an event) = every page at once. */
+export async function ideaPaymentSwitch(input: { locale: string; leadId: string; enabled: boolean }): Promise<{ ok: boolean; message?: string }> {
+  if (!(await isAdmin())) return { ok: false, message: "Not allowed." };
+  const ok = await setIdeaPayment(input.enabled === true);
+  if (UUID_RE.test(input.leadId)) refresh(input.locale, input.leadId);
+  return ok ? { ok: true, message: input.enabled ? "Payment on: free pages wait 24 hours, 10 QAR builds at once." : "Payment off: every page is built at once." } : { ok: false, message: "Could not save." };
 }

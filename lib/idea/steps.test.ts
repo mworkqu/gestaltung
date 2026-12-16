@@ -44,9 +44,11 @@ describe("plan step", () => {
     expect(first).toMatchObject({ action: "run", step: "plan", ctx: { round: 1 } });
     expect(nextAfter("plan", "bad", ctx({ round: 1 })).action).toBe("fail");
   });
-  it("a listener error retries then fails", () => {
+  it("a listener error retries once, then goes back to the queue", () => {
     expect(nextAfter("plan", null, ctx(), "timeout")).toMatchObject({ action: "run", step: "plan", ctx: { round: 1 } });
-    expect(nextAfter("plan", null, ctx({ round: MAX_FIXES }), "timeout").action).toBe("fail");
+    const o = nextAfter("plan", null, ctx({ round: 1 }), "usage limit reached");
+    expect(o.action).toBe("requeue");
+    if (o.action === "requeue") expect(o.reason).toContain("usage limit");
   });
 });
 
@@ -75,15 +77,13 @@ describe("page, fix and review", () => {
     const o = nextAfter("review", '{"pass": true, "problems": []}', ctx({ plan: PLAN, html: good }));
     expect(o).toMatchObject({ action: "publish", held: null, html: good });
   });
-  it("review pass with notes gets one polish round, then publishes", () => {
+  it("a pass publishes at once, even with small notes (no extra round)", () => {
     const o = nextAfter("review", '{"pass": true, "problems": ["say free-standing"]}', ctx({ plan: PLAN, html: good }));
-    expect(o).toMatchObject({ action: "run", step: "fix", problems: ["say free-standing"], ctx: { polished: true } });
-    const again = nextAfter("review", '{"pass": true, "problems": ["tiny"]}', ctx({ plan: PLAN, html: good, polished: true }));
-    expect(again).toMatchObject({ action: "publish", held: null });
+    expect(o).toMatchObject({ action: "publish", held: null });
   });
-  it("review fail runs fix", () => {
-    const o = nextAfter("review", '{"pass": false, "problems": ["too dense"]}', ctx({ plan: PLAN, html: good }));
-    expect(o).toMatchObject({ action: "run", step: "fix", problems: ["too dense"], ctx: { fixes: 1 } });
+  it("review fail runs fix and remembers the notes for the next review", () => {
+    const o = nextAfter("review", '{"pass": false, "problems": ["too dense"]}', ctx({ plan: PLAN, html: good, notes: ["earlier"] }));
+    expect(o).toMatchObject({ action: "run", step: "fix", problems: ["too dense"], ctx: { fixes: 1, notes: ["earlier", "too dense"] } });
   });
   it("review fail at MAX_FIXES publishes held", () => {
     const o = nextAfter("review", '{"pass": false, "problems": ["too dense"]}', ctx({ plan: PLAN, html: good, fixes: MAX_FIXES }));
@@ -93,5 +93,15 @@ describe("page, fix and review", () => {
   it("unreadable review publishes", () => {
     const o = nextAfter("review", "looks fine to me", ctx({ plan: PLAN, html: good }));
     expect(o).toMatchObject({ action: "publish", held: null });
+  });
+});
+
+describe("pack step", () => {
+  it("a JSON object is saved", () => {
+    expect(nextAfter("pack", '{"summary":"x","store_parts":[]}', ctx())).toEqual({ action: "save_pack", pack: { summary: "x", store_parts: [] } });
+  });
+  it("an error or junk saves nothing and never fails the page", () => {
+    expect(nextAfter("pack", null, ctx(), "timeout")).toEqual({ action: "save_pack", pack: null });
+    expect(nextAfter("pack", "no json", ctx())).toEqual({ action: "save_pack", pack: null });
   });
 });
