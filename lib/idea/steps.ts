@@ -15,7 +15,8 @@ import type { IdeaStep } from "./generator";
 
 export const MAX_FIXES = 2;
 
-export type StepCtx = { round: number; fixes: number; plan?: unknown; html?: string };
+/** `polished`: the one extra fix round a passed review with notes gets has run. */
+export type StepCtx = { round: number; fixes: number; plan?: unknown; html?: string; polished?: boolean };
 
 export type Plan = {
   title: { en: string; ar: string };
@@ -85,7 +86,12 @@ export function nextAfter(step: IdeaStep, reply: string | null, ctx: StepCtx, er
     ? verdict.problems.filter((p): p is string => typeof p === "string" && !!p.trim()).slice(0, 12)
     : [];
   // An unreadable verdict counts as a pass: the code check already passed.
-  if (!verdict || verdict.pass !== false) return { action: "publish", html: ctx.html, plan, held: null };
+  if (!verdict) return { action: "publish", html: ctx.html, plan, held: null };
+  if (verdict.pass !== false) {
+    // A pass with notes gets one polish round (then it is reviewed again).
+    if (problems.length && !ctx.polished) return { action: "run", step: "fix", ctx: { ...ctx, polished: true }, problems };
+    return { action: "publish", html: ctx.html, plan, held: null };
+  }
   if (ctx.fixes < MAX_FIXES) return { action: "run", step: "fix", ctx: { ...ctx, fixes: ctx.fixes + 1 }, problems };
   return { action: "publish", html: ctx.html, plan, held: `Review: ${problems.join(" | ").slice(0, 1500) || "not passed"}` };
 }

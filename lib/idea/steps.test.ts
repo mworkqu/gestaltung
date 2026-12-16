@@ -75,6 +75,12 @@ describe("page, fix and review", () => {
     const o = nextAfter("review", '{"pass": true, "problems": []}', ctx({ plan: PLAN, html: good }));
     expect(o).toMatchObject({ action: "publish", held: null, html: good });
   });
+  it("review pass with notes gets one polish round, then publishes", () => {
+    const o = nextAfter("review", '{"pass": true, "problems": ["say free-standing"]}', ctx({ plan: PLAN, html: good }));
+    expect(o).toMatchObject({ action: "run", step: "fix", problems: ["say free-standing"], ctx: { polished: true } });
+    const again = nextAfter("review", '{"pass": true, "problems": ["tiny"]}', ctx({ plan: PLAN, html: good, polished: true }));
+    expect(again).toMatchObject({ action: "publish", held: null });
+  });
   it("review fail runs fix", () => {
     const o = nextAfter("review", '{"pass": false, "problems": ["too dense"]}', ctx({ plan: PLAN, html: good }));
     expect(o).toMatchObject({ action: "run", step: "fix", problems: ["too dense"], ctx: { fixes: 1 } });
