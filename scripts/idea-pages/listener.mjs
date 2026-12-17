@@ -117,18 +117,26 @@ async function jobImages(job, dir) {
   return out;
 }
 
-/** The final "result" line of a stream-json run. */
+/**
+ * A stream-json run: the final "result" line, with `result` replaced by ALL the
+ * assistant text in order. A long reply (a whole page) arrives as several
+ * assistant messages, and the result line alone carries only the last one.
+ */
 function lastResult(out) {
-  const lines = out.trim().split("\n").reverse();
-  for (const l of lines) {
+  let result = null;
+  const texts = [];
+  for (const l of out.trim().split("\n")) {
+    let r;
     try {
-      const r = JSON.parse(l);
-      if (r.type === "result") return r;
+      r = JSON.parse(l);
     } catch {
-      /* not a JSON line */
+      continue;
     }
+    if (r.type === "assistant") for (const c of r.message?.content ?? []) if (c.type === "text" && c.text) texts.push(c.text);
+    if (r.type === "result") result = r;
   }
-  return null;
+  if (result && texts.length) result = { ...result, result: texts.join("") };
+  return result;
 }
 
 /** One Claude call with no tools: the prompt (and any images) go in on stdin, the reply text comes back. */
