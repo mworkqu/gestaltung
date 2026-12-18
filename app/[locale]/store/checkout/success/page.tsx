@@ -7,6 +7,7 @@ import { useTranslations, useLocale } from "next-intl";
 import { CheckCircle2, MessageCircle } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
+import { trackPurchase } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
 import { formatPrice } from "@/lib/parts/format";
 import { LAST_ORDER_KEY } from "@/lib/parts/constants";
@@ -53,7 +54,13 @@ export default function CheckoutSuccessPage() {
     setOrderId(params.get("order"));
     try {
       const raw = window.sessionStorage.getItem(LAST_ORDER_KEY);
-      if (raw) setOrder(JSON.parse(raw) as OrderSnapshot);
+      if (raw) {
+        const snapshot = JSON.parse(raw) as OrderSnapshot;
+        setOrder(snapshot);
+        // Checkout already reported this order when consent was given by then;
+        // trackPurchase remembers the id, so this load and any reload add nothing.
+        trackPurchase({ orderId: snapshot.id, total: snapshot.total, paymentMethod: snapshot.paymentMethod });
+      }
     } catch {
       /* ignore */
     }

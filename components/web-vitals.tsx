@@ -16,9 +16,11 @@
 // multiplied by 1000 (GA4 charts integers far better); divide by 1000 to read
 // it. Every other metric is whole milliseconds.
 
+import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { useReportWebVitals } from "next/web-vitals";
 
-import { track, type WebVitalMetric } from "@/lib/analytics";
+import { track, vitalIsFresh, type WebVitalMetric } from "@/lib/analytics";
 
 const REPORTED: readonly string[] = ["LCP", "INP", "CLS", "FCP", "TTFB"];
 
@@ -29,8 +31,19 @@ function rating(value: unknown): "good" | "needs-improvement" | "poor" {
 }
 
 export function WebVitals() {
+  // When the page now on screen was shown: its load, or the last in-app move
+  // (each of which Analytics counts as a page view).
+  const pathname = usePathname();
+  const shownAt = useRef(0);
+  useEffect(() => {
+    shownAt.current = performance.now();
+  }, [pathname]);
+
   useReportWebVitals((metric) => {
     if (!REPORTED.includes(metric.name)) return;
+    // A tab hidden long after its last page view would open an empty visit
+    // (lib/analytics.ts vitalIsFresh explains).
+    if (!vitalIsFresh(performance.now() - shownAt.current)) return;
     const raw = typeof metric.value === "number" ? metric.value : 0;
     if (!Number.isFinite(raw)) return;
     track("web_vitals", {

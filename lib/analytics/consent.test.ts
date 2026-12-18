@@ -6,6 +6,8 @@ import {
   GA_CONFIG,
   consentCookie,
   gaCommands,
+  gaConfig,
+  gaMarkInternal,
   gtagSrc,
   parseConsent,
   readCookie,
@@ -102,6 +104,28 @@ describe("analytics gate", () => {
     const cmds = gaCommands("G-ABC123", new Date(NOW));
     const config = cmds.find((c) => c[0] === "config");
     expect(config).toEqual(["config", "G-ABC123", { allow_google_signals: false, allow_ad_personalization_signals: false }]);
+  });
+
+  it("tags a staff browser as internal traffic on the tag itself, and nobody else", () => {
+    const staff = gaCommands("G-ABC123", new Date(NOW), { internal: true });
+    expect(staff.map((c) => c[0])).toEqual(["consent", "js", "config"]);
+    expect(staff[2]).toEqual([
+      "config",
+      "G-ABC123",
+      { allow_google_signals: false, allow_ad_personalization_signals: false, traffic_type: "internal" },
+    ]);
+    for (const cmds of [gaCommands("G-ABC123", new Date(NOW)), gaCommands("G-ABC123", new Date(NOW), { internal: false })]) {
+      expect(JSON.stringify(cmds)).not.toContain("traffic_type");
+    }
+    expect(gaConfig(false)).not.toHaveProperty("traffic_type");
+  });
+
+  it("marks a running tag as internal without a second page view", () => {
+    expect(gaMarkInternal("G-ABC123")).toEqual([
+      "config",
+      "G-ABC123",
+      { allow_google_signals: false, allow_ad_personalization_signals: false, traffic_type: "internal", send_page_view: false },
+    ]);
   });
 
   it("sends the consent default before js and config, denying every ad signal", () => {

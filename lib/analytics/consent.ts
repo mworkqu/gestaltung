@@ -99,14 +99,35 @@ export function gtagSrc(gaId: string): string {
   return `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
 }
 
+/** The value GA4's "Internal Traffic" data filter matches. */
+export const INTERNAL_TRAFFIC = "internal";
+
+/**
+ * The `config` parameters. A staff browser adds `traffic_type: "internal"`
+ * here, on the tag itself, so every hit carries it: the automatic ones
+ * (page_view, session_start, scroll) as well as our own events.
+ */
+export function gaConfig(internal: boolean): Record<string, unknown> {
+  return internal ? { ...GA_CONFIG, traffic_type: INTERNAL_TRAFFIC } : { ...GA_CONFIG };
+}
+
 /**
  * The ordered commands to push once the user accepted. Returned as data so a
  * test can assert the order (consent default, js, config with signals off).
  */
-export function gaCommands(gaId: string, now: Date): unknown[][] {
+export function gaCommands(gaId: string, now: Date, opts: { internal?: boolean } = {}): unknown[][] {
   return [
     ["consent", "default", GA_CONSENT_DEFAULT],
     ["js", now],
-    ["config", gaId, { ...GA_CONFIG }],
+    ["config", gaId, gaConfig(opts.internal === true)],
   ];
+}
+
+/**
+ * For a tag that is already running when a staff member signs in (no page
+ * load in between): the same `config` again with the staff value, and without
+ * a second page_view for the page that is already counted.
+ */
+export function gaMarkInternal(gaId: string): unknown[] {
+  return ["config", gaId, { ...gaConfig(true), send_page_view: false }];
 }

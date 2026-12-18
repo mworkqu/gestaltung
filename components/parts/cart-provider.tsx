@@ -14,7 +14,7 @@ import type { CartItem, Part } from "@/lib/supabase/types";
 import { cartItemCount, cartTotal, getCart, saveCart, toCartItem } from "@/lib/parts/cart";
 import { clearCartSnapshot, readCartSnapshot, writeCartSnapshot } from "@/lib/parts/cart-snapshot";
 import { useAuth } from "@/components/auth/auth-provider";
-import { track } from "@/lib/analytics";
+import { CURRENCY, track } from "@/lib/analytics";
 import { ensureSession, getCurrentUser } from "@/lib/supabase/guest";
 import { loadSupabase } from "@/lib/supabase/lazy";
 import { trackDemand } from "@/lib/store/demand-client";
@@ -284,7 +284,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [reload]);
 
   const addItem = useCallback(
-    async (part: Pick<Part, "id" | "min_order_qty"> & { sku?: string }, qty: number, projectId: string | null = null, opts: AddOptions = {}) => {
+    async (part: Pick<Part, "id" | "min_order_qty"> & { sku?: string; unit_price?: number | null }, qty: number, projectId: string | null = null, opts: AddOptions = {}) => {
       const quantity = Math.max(part.min_order_qty, Math.trunc(qty) || part.min_order_qty);
       let user: Awaited<ReturnType<typeof ensureSession>>;
       try {
@@ -330,7 +330,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             ...(kitId ? { kit_id: kitId } : {}),
           });
       if (saveError) return failed("add", saveError);
-      track("add_to_cart", { sku: part.sku ?? part.id, qty: quantity });
+      // GA4 reads `value` only together with `currency`; a caller that passes
+      // no price (a bare id + minimum) sends neither.
+      const unit = Number(part.unit_price);
+      track("add_to_cart", {
+        sku: part.sku ?? part.id,
+        qty: quantity,
+        ...(part.unit_price != null && Number.isFinite(unit) ? { value: round2(unit * quantity), currency: CURRENCY } : {}),
+      });
       await reload();
       return true;
     },

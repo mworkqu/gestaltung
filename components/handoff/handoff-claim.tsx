@@ -62,7 +62,7 @@ export function HandoffClaim({ token }: { token: string }) {
       setState("phone");
       return;
     }
-    track("handoff_claimed", { source: "plugin" });
+    track("handoff_claimed", { chat_source: "plugin" });
     open(res.projectId);
   }, [token, open]);
 
@@ -75,7 +75,7 @@ export function HandoffClaim({ token }: { token: string }) {
 
   function finish() {
     if (!projectId) return;
-    track("handoff_claimed", { source: "plugin" });
+    track("handoff_claimed", { chat_source: "plugin" });
     open(projectId);
   }
 
